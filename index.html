@@ -401,6 +401,9 @@ b.f1{color:var(--f1)}b.f2{color:var(--f2)}b.f3{color:var(--f3)}b.f4{color:var(--
 .tci{width:44px;height:44px;border-radius:12px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;flex:none}
 .tci .ic{width:24px;height:24px}
 @media (orientation:landscape) and (max-height:430px){.tins{font-size:15px}.tch{grid-template-columns:100px minmax(0,1fr)}.tdg b{font-size:24px}}
+.upd{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:70;display:flex;align-items:center;gap:10px;width:min(560px,94vw);padding:10px 10px 10px 16px;border-radius:16px;background:var(--card2);border:1px solid var(--acc);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.upd span{flex:1;font-size:15px}
+.upd .ib{width:40px;height:40px}
 
 </style>
 </head>
@@ -1639,7 +1642,7 @@ class TuneGuide {
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
 let V = null;                 // aktuální obrazovka {frame, destroy}
 const F = { lvl: 0, o: 'all', can: false, vid: false }; // filtry písní
-const BUILD = '2026-12-02c';
+const BUILD = '20261202-201728';
 const vidOf = s => { if (s.custom) return s.yt || ''; const m = S.songs[s.id]; return m && m.yt != null ? m.yt : (s.yt || ''); };
 
 // ---- písně: sjednocení vestavěných a vlastních ----
@@ -2643,6 +2646,22 @@ function onboard() {
   });
 }
 
+// ====== kontrola nové verze ======
+let updShown = false, updLast = 0;
+async function checkUpdate(force) {
+  if (BUILD.startsWith('__') || updShown || (!force && Date.now() - updLast < 60000)) return;
+  updLast = Date.now();
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = await r.json(); if (!v.build || v.build === BUILD) return;
+    updShown = true;
+    const el = document.createElement('div'); el.className = 'upd'; el.setAttribute('role', 'status');
+    el.innerHTML = `<span><b>Je tu nová verze appky.</b> Tvůj postup zůstane.</span><button class="btn pri">Aktualizovat</button><button class="ib" aria-label="Později">${ico('x')}</button>`;
+    el.querySelector('.btn').onclick = () => location.replace(location.pathname + '?v=' + encodeURIComponent(v.build) + location.hash);
+    el.querySelector('.ib').onclick = () => el.remove();
+    document.body.appendChild(el);
+  } catch (e) {}
+}
 // ====== start ======
 function boot() {
   window.__brnk = { AE, T, judgeChord, chordSims, S };
@@ -2662,7 +2681,8 @@ function boot() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && wake === null && document.body.classList.contains('focus')) keepAwake(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkUpdate(); if (wake === null && document.body.classList.contains('focus')) keepAwake(true); } });
+  setTimeout(() => checkUpdate(true), 2500); setInterval(() => checkUpdate(), 30 * 60000);
 }
 boot();
 

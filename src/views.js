@@ -2,7 +2,7 @@
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
 let V = null;                 // aktuální obrazovka {frame, destroy}
 const F = { lvl: 0, o: 'all', can: false, vid: false }; // filtry písní
-const BUILD = '2026-12-02c';
+const BUILD = '__BUILD__';
 const vidOf = s => { if (s.custom) return s.yt || ''; const m = S.songs[s.id]; return m && m.yt != null ? m.yt : (s.yt || ''); };
 
 // ---- písně: sjednocení vestavěných a vlastních ----
@@ -1006,6 +1006,22 @@ function onboard() {
   });
 }
 
+// ====== kontrola nové verze ======
+let updShown = false, updLast = 0;
+async function checkUpdate(force) {
+  if (BUILD.startsWith('__') || updShown || (!force && Date.now() - updLast < 60000)) return;
+  updLast = Date.now();
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = await r.json(); if (!v.build || v.build === BUILD) return;
+    updShown = true;
+    const el = document.createElement('div'); el.className = 'upd'; el.setAttribute('role', 'status');
+    el.innerHTML = `<span><b>Je tu nová verze appky.</b> Tvůj postup zůstane.</span><button class="btn pri">Aktualizovat</button><button class="ib" aria-label="Později">${ico('x')}</button>`;
+    el.querySelector('.btn').onclick = () => location.replace(location.pathname + '?v=' + encodeURIComponent(v.build) + location.hash);
+    el.querySelector('.ib').onclick = () => el.remove();
+    document.body.appendChild(el);
+  } catch (e) {}
+}
 // ====== start ======
 function boot() {
   window.__brnk = { AE, T, judgeChord, chordSims, S };
@@ -1025,6 +1041,7 @@ function boot() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && wake === null && document.body.classList.contains('focus')) keepAwake(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkUpdate(); if (wake === null && document.body.classList.contains('focus')) keepAwake(true); } });
+  setTimeout(() => checkUpdate(true), 2500); setInterval(() => checkUpdate(), 30 * 60000);
 }
 boot();

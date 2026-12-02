@@ -383,3 +383,6 @@ b.f1{color:var(--f1)}b.f2{color:var(--f2)}b.f3{color:var(--f3)}b.f4{color:var(--
 .tci{width:44px;height:44px;border-radius:12px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;flex:none}
 .tci .ic{width:24px;height:24px}
 @media (orientation:landscape) and (max-height:430px){.tins{font-size:15px}.tch{grid-template-columns:100px minmax(0,1fr)}.tdg b{font-size:24px}}
+.upd{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:70;display:flex;align-items:center;gap:10px;width:min(560px,94vw);padding:10px 10px 10px 16px;border-radius:16px;background:var(--card2);border:1px solid var(--acc);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.upd span{flex:1;font-size:15px}
+.upd .ib{width:40px;height:40px}
