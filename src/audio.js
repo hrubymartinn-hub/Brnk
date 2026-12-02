@@ -1,0 +1,224 @@
+// ===== Audio: mikrofon, detekce, syntéza, sekvencer =====
+const AE = (() => {
+  let ctx = null, master = null, an = null, src = null, stream = null, sink = null;
+  let td = null, fd = null;
+  const dec = new Float32Array(2048), yd = new Float32Array(1200);
+  const hist = [];
+  let frame = 0;
+  const st = { on: false, rms: 0, onset: -9, onsetN: 0, pitch: null, chroma: new Float32Array(12), chromaT: 0, active: false, lastSound: -9 };
+  const P = { gate: 0.012, latency: 0, vol: 0.8, clickVol: 0.7 };
+
+  async function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ latencyHint: 'interactive' });
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 4;
+      master = ctx.createGain(); master.gain.value = P.vol;
+      master.connect(comp); comp.connect(ctx.destination);
+    }
+    if (ctx.state !== 'running') { try { await ctx.resume(); } catch (e) {} }
+    return ctx;
+  }
+  function unlock() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+  async function micOn() {
+    await ensure();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    src = ctx.createMediaStreamSource(stream);
+    an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0.15;
+    an.minDecibels = -120; an.maxDecibels = -10;
+    sink = ctx.createGain(); sink.gain.value = 0;
+    src.connect(an); an.connect(sink); sink.connect(ctx.destination);
+    td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
+    st.on = true;
+  }
+  function micOff() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    try { src && src.disconnect(); an && an.disconnect(); } catch (e) {}
+    stream = null; an = null; st.on = false; st.pitch = null; st.active = false;
+  }
+  const now = () => (ctx ? ctx.currentTime : performance.now() / 1000);
+
+  // --- YIN ---
+  function yin(x, len, sr) {
+    const W = 1024, tmax = Math.min(Math.floor(sr / 62), len - W - 1), tmin = Math.max(2, Math.floor(sr / 1400));
+    let run = 0; yd[0] = 1;
+    for (let t = 1; t <= tmax; t++) {
+      let s = 0;
+      for (let j = 0; j < W; j++) { const v = x[j] - x[j + t]; s += v * v; }
+      run += s; yd[t] = run > 0 ? s * t / run : 1;
+    }
+    let tau = -1;
+    for (let t = tmin; t < tmax; t++) { if (yd[t] < 0.12) { while (t + 1 < tmax && yd[t + 1] < yd[t]) t++; tau = t; break; } }
+    if (tau < 0) { let mn = 9; for (let t = tmin; t < tmax; t++) if (yd[t] < mn) { mn = yd[t]; tau = t; } if (mn > 0.3) return null; }
+    const a = yd[tau - 1], b = yd[tau], c = yd[tau + 1], den = a + c - 2 * b;
+    const sh = Math.abs(den) > 1e-9 ? 0.5 * (a - c) / den : 0;
+    const f = sr / (tau + sh);
+    return { f, midi: 69 + 12 * Math.log2(f / 440), conf: 1 - b };
+  }
+  // --- chroma ---
+  function chromaFrom(sr, N, out) {
+    out.fill(0);
+    const bin = sr / N, lo = Math.max(2, Math.floor(70 / bin)), hi = Math.min(fd.length - 2, Math.ceil(1500 / bin));
+    let mx = -300; for (let i = lo; i <= hi; i++) if (fd[i] > mx) mx = fd[i];
+    const floor = mx - 42;
+    for (let i = lo; i <= hi; i++) {
+      const v = fd[i];
+      if (v < floor || v < fd[i - 1] || v < fd[i + 1]) continue;
+      const a = fd[i - 1], c = fd[i + 1], den = a + c - 2 * v;
+      const sh = den ? 0.5 * (a - c) / den : 0;
+      const f = (i + sh) * bin, m = 69 + 12 * Math.log2(f / 440), r = Math.round(m);
+      if (Math.abs(m - r) > 0.42) continue;
+      out[((r % 12) + 12) % 12] += Math.pow(10, (v - mx) / 20) * (f < 400 ? 1 : 400 / f);
+    }
+    let n = 0; for (let k = 0; k < 12; k++) n += out[k] * out[k];
+    n = Math.sqrt(n) || 1; for (let k = 0; k < 12; k++) out[k] /= n;
+  }
+  function analyze() {
+    if (!st.on || !an) return;
+    an.getFloatTimeDomainData(td);
+    const n = td.length, sr = ctx.sampleRate, t = ctx.currentTime;
+    let s = 0; for (let i = n - 1024; i < n; i++) s += td[i] * td[i];
+    const rms = Math.sqrt(s / 1024); st.rms = rms;
+    hist.push(rms); if (hist.length > 7) hist.shift();
+    let mn = 9; for (let i = 0; i < hist.length - 1; i++) mn = Math.min(mn, hist[i]);
+    if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.09) {
+      st.onset = t - 512 / sr - P.latency; st.onsetN++;
+    }
+    st.active = rms > P.gate * 0.6;
+    if (st.active) st.lastSound = t;
+    if (rms > P.gate * 0.5) {
+      const half = 1024 + Math.floor(sr / 2 / 62) + 4, off = n - half * 2;
+      for (let i = 0; i < half; i++) dec[i] = (td[off + 2 * i] + td[off + 2 * i + 1]) * 0.5;
+      st.pitch = yin(dec, half, sr / 2);
+    } else st.pitch = null;
+    if ((frame++ & 1) === 0 && rms > P.gate * 0.5) { an.getFloatFrequencyData(fd); chromaFrom(sr, an.fftSize, st.chroma); st.chromaT = t; }
+  }
+
+  // --- syntéza (Karplus-Strong) ---
+  const ksCache = new Map();
+  function ks(midi) {
+    if (ksCache.has(midi)) return ksCache.get(midi);
+    const sr = ctx.sampleRate, f = 440 * 2 ** ((midi - 69) / 12);
+    const N = Math.max(2, Math.round(sr / f - 0.5)), len = Math.floor(sr * 2.4);
+    const b = ctx.createBuffer(1, len, sr), y = b.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < N; i++) { lp += 0.5 * ((Math.random() * 2 - 1) - lp); y[i] = lp; }
+    let mean = 0; for (let i = 0; i < N; i++) mean += y[i]; mean /= N; for (let i = 0; i < N; i++) y[i] -= mean;
+    const d = Math.pow(0.001, 1 / (2.6 * f));
+    y[N] = d * 0.5 * y[0];
+    for (let i = N + 1; i < len; i++) y[i] = d * 0.5 * (y[i - N] + y[i - N - 1]);
+    let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(y[i]));
+    const g = 0.5 / (pk || 1), fade = Math.floor(sr * 0.08);
+    for (let i = 0; i < len; i++) y[i] *= g * (i > len - fade ? (len - i) / fade : 1);
+    ksCache.set(midi, b); return b;
+  }
+  function pluck(midi, t, gain = 0.5) {
+    if (!ctx) return;
+    const s = ctx.createBufferSource(); s.buffer = ks(midi);
+    const g = ctx.createGain(); g.gain.value = gain;
+    s.connect(g); g.connect(master); s.start(Math.max(t, ctx.currentTime));
+  }
+  // strings to hit for token
+  function stringsFor(v, tok) {
+    const played = [0, 1, 2, 3, 4, 5].filter(i => v.fr[i] >= 0);
+    if (tok === 'D') return played;
+    if (tok === 'U') return [5, 4, 3].filter(i => v.fr[i] >= 0);
+    if (tok === 'B') return [T.bassString(v)];
+    if (tok === 'b') return [T.altBass(v)];
+    if (/[1-6]/.test(tok)) { const i = 6 - (+tok); return v.fr[i] >= 0 ? [i] : [T.altBass(v)]; }
+    return [];
+  }
+  function strum(v, tok, t, spacing = 0.014, capo = 0) {
+    const idx = stringsFor(v, tok);
+    const g = tok === 'D' ? 0.42 : tok === 'U' ? 0.3 : 0.55;
+    idx.forEach((i, k) => pluck(T.OPEN[i] + v.fr[i] + capo, t + k * spacing, g));
+  }
+  function click(t, acc) {
+    if (!ctx || P.clickVol <= 0) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.value = acc ? 1900 : 1250;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime((acc ? 0.5 : 0.32) * P.clickVol, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06);
+  }
+  function chime() { if (!ctx) return; const t = ctx.currentTime; pluck(76, t, 0.25); pluck(83, t + 0.08, 0.2); }
+  function setVol(v) { P.vol = v; if (master) master.gain.value = v; }
+
+  return { st, P, ensure, unlock, micOn, micOff, analyze, now, pluck, strum, stringsFor, click, chime, setVol, get ctx() { return ctx; }, yin, ks };
+})();
+
+// --- shoda akordu (chroma vs šablona) ---
+function chordSims(names, capo = 0) {
+  const c = AE.st.chroma, out = {};
+  for (const n of names) { const t = T.template(n, capo); let s = 0; for (let i = 0; i < 12; i++) s += t[i] * c[i]; out[n] = s; }
+  return out;
+}
+const POOL = ['C','G','D','Emi','Ami','E','A','Dmi','F','E7','A7','D7','G7','H7','Hmi'];
+function judgeChord(target, extra = [], capo = 0, thr = 0.8) {
+  const st = AE.st;
+  if (!st.on || !st.active || AE.now() - st.chromaT > 0.2) return { ok: false, sim: 0, best: null, quiet: true };
+  const names = [...new Set([target, ...extra, ...POOL])];
+  const sims = chordSims(names, capo);
+  let best = null, bs = -1;
+  for (const n of names) if (sims[n] > bs) { bs = sims[n]; best = n; }
+  const ts = sims[target];
+  const same = T.key(T.parse(best)) === T.key(T.parse(target));
+  return { ok: ts >= thr && (same || ts >= bs - 0.02), sim: ts, best, bs };
+}
+
+// --- sekvencer (metronom + kytara + časování) ---
+class Seq {
+  constructor(o) {
+    Object.assign(this, { bpm: 80, pat: PAT.folk, bars: [['Emi']], loop: true, click: true, gtr: true, capo: 0, countIn: true, onEnd: null }, o);
+    this.playing = false; this.timer = null; this.vcache = {};
+  }
+  get sd() { return 60 / this.bpm / this.pat.sub; }
+  get spb() { return this.pat.s.length; }
+  total() { return this.bars.length * this.spb; }
+  v(name) { return this.vcache[name] || (this.vcache[name] = T.voicing(name)); }
+  async start(fromBar = 0) {
+    await AE.ensure();
+    const c = AE.ctx; this.playing = true;
+    const beat = 60 / this.bpm, ci = this.countIn ? this.pat.beats * beat : 0;
+    this.t0 = c.currentTime + 0.12 + ci - fromBar * this.spb * this.sd;
+    this.next = fromBar * this.spb;
+    if (this.countIn) for (let b = 0; b < this.pat.beats; b++) AE.click(c.currentTime + 0.12 + b * beat, b === 0);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 25); this.tick();
+  }
+  stop() { this.playing = false; clearInterval(this.timer); }
+  tick() {
+    const c = AE.ctx; if (!c || !this.playing) return;
+    const tot = this.total();
+    while (this.t0 + this.next * this.sd < c.currentTime + 0.12) {
+      if (!this.loop && this.next >= tot) break;
+      this.slot(this.next, this.t0 + this.next * this.sd); this.next++;
+    }
+    if (!this.loop && c.currentTime > this.t0 + tot * this.sd + 0.05) { this.stop(); this.onEnd && this.onEnd(); }
+  }
+  pos(t) {
+    const s = (t - this.t0) / this.sd;
+    if (s < 0) return { pre: true, s };
+    const tot = this.total(); let k = Math.floor(s);
+    if (!this.loop && k >= tot) return { end: true, s };
+    const kk = this.loop ? k % tot : k;
+    return { bar: Math.floor(kk / this.spb), slot: kk % this.spb, frac: s - k, k, kk, s };
+  }
+  chordAt(bar, slot) {
+    const b = this.bars[((bar % this.bars.length) + this.bars.length) % this.bars.length]; if (!b) return null;
+    return b.length > 1 ? b[Math.min(b.length - 1, Math.floor(slot / this.spb * b.length))] : b[0];
+  }
+  slotInfo(k) {
+    const tot = this.total(), kk = this.loop ? ((k % tot) + tot) % tot : k;
+    const bar = Math.floor(kk / this.spb), slot = kk % this.spb;
+    return { bar, slot, tok: this.pat.s[slot], chord: this.chordAt(bar, slot), t: this.t0 + k * this.sd };
+  }
+  slot(n, t) {
+    const si = this.slotInfo(n);
+    if (this.click && si.slot % this.pat.sub === 0) AE.click(t, si.slot === 0);
+    if (this.gtr && si.tok !== '-' && si.chord) AE.strum(this.v(si.chord), si.tok, t, Math.min(0.014, 0.3 * this.sd / 5), this.capo);
+  }
+}
