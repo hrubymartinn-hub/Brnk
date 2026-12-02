@@ -978,7 +978,7 @@ const AE = (() => {
   const GUM = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
   let gen = 0, zeroRun = 0, lastCT = -1, lastAdv = 0;
   // šum v místnosti: minimum hlasitosti v půlvteřinových blocích za posledních ~4 s
-  const nfRing = []; let nfMin = 9, nfN = 0, held = null;
+  const nfRing = []; let nfMin = 9, nfN = 0, held = null, onPk = 0, onDip = true;
   function build() {
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC({ latencyHint: 'interactive' });
@@ -1105,13 +1105,15 @@ const AE = (() => {
     if (rms > 1e-6) nfMin = Math.min(nfMin, rms);
     if (++nfN >= 30) { nfRing.push(nfMin); if (nfRing.length > 8) nfRing.shift(); nfMin = 9; nfN = 0; st.nf = Math.max(3e-5, Math.min(...nfRing)); }
     // práh pro výšku tónu a akordy: kousek nad šumem (tichý mikrofon iPhonu), nejvýš původní práh
-    st.lo = Math.min(P.gate * 0.5, Math.max(0.0012, st.nf * P.nfK));
+    st.lo = Math.min(P.gate * 0.5, Math.max(0.0005, st.nf * P.nfK));
     hist.push(rms); if (hist.length > 7) hist.shift();
     let mn = 9; for (let i = 0; i < hist.length - 1; i++) mn = Math.min(mn, hist[i]);
-    if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.09) {
-      st.onset = t - 512 / sr - P.latency; st.onsetN++;
+    // úder: prudký nárůst nad práh; další až poté, co hlasitost aspoň trochu klesla (pomalé brnknutí přes 6 strun = 1 úder)
+    onPk = Math.max(onPk, rms); if (rms < onPk * 0.8) onDip = true;
+    if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.12 && (onDip || t - st.onset > 0.35)) {
+      st.onset = t - 512 / sr - P.latency; st.onsetN++; onPk = rms; onDip = false;
     }
-    st.active = rms > Math.min(P.gate * 0.6, st.lo * 2);
+    st.active = rms > Math.min(P.gate * 0.6, Math.max(st.lo * 2, 0.002));
     if (st.active) st.lastSound = t;
     if (rms > st.lo) {
       const half = 1024 + Math.floor(sr / 2 / 62) + 4, off = n - half * 2;
@@ -1846,7 +1848,7 @@ class TuneGuide {
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
 let V = null;                 // aktuální obrazovka {frame, destroy}
 const F = { lvl: 0, o: 'all', can: false, vid: false }; // filtry písní
-const BUILD = '20261202-213151';
+const BUILD = '20261202-220252';
 const vidOf = s => { if (s.custom) return s.yt || ''; const m = S.songs[s.id]; return m && m.yt != null ? m.yt : (s.yt || ''); };
 
 // ---- písně: sjednocení vestavěných a vlastních ----
@@ -2681,7 +2683,7 @@ function viewTest(main) {
         frame: t => {
           gv.draw(t); if (k >= seq.length) return;
           const p = AE.st.pitch, [s, f] = seq[k], target = T.OPEN[s] + f; if (AE.st.active) log.push(row());
-          if (p && p.conf > 0.82) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: 6 - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
+          if (p && p.conf > 0.75) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: 6 - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
         },
         destroy: () => { gv.destroy(); res[st.id] = { t0, t1: rel(), got: out, log: log.slice(-500) }; },
       };
@@ -2715,18 +2717,22 @@ function viewTest(main) {
       el.innerHTML = head + `<div class="gvw tall"><canvas class="gv"></canvas></div>${laneHTML(PAT.down4)}<div class="row"><button class="btn pri lg" data-a="rec">${ico('mic')} Nahrát</button></div><div class="ct-st big" id="tst">Dej Nahrát a brnkej s cvaknutím.</div>`;
       const seq = new Seq({ bpm: 70, pat: PAT.down4, bars: [['Emi']], loop: true, gtr: false, click: true });
       const gv = new GV($('.gv', el)); gv.seq = seq; gv.setChord('Emi'); gv.listen = true; const lane = new Lane($('.lane', el), seq);
-      let capturing = false, offs = [], lastOn = AE.st.onsetN, t0 = 0, log = [];
+      let capturing = false, offs = [], ons = [], lastOn = AE.st.onsetN, t0 = 0, log = [];
       el.addEventListener('click', async e => {
         const a = e.target.closest('[data-a="rec"]'); if (!a || capturing) return;
-        a.disabled = true; offs = []; log = []; capturing = true; t0 = rel(); lastOn = AE.st.onsetN; lane.stat = { ok: 0, meh: 0, bad: 0, n: 0 }; await seq.start();
+        a.disabled = true; offs = []; ons = []; log = []; capturing = true; t0 = rel(); lastOn = AE.st.onsetN; lane.stat = { ok: 0, meh: 0, bad: 0, n: 0 }; await seq.start();
         $('#tst', el).textContent = 'Brnkni na každé cvaknutí…';
         await new Promise(r => setTimeout(r, 12000)); seq.stop(); capturing = false;
-        res.rhy = { t0, t1: rel(), bpm: 70, offsMs: offs, acc: +lane.acc().toFixed(2), log };
-        $('#tst', el).innerHTML = offs.length ? `Zaznamenal jsem ${offs.length} úderů. Dej Další.` : 'Nezachytil jsem žádný úder – brnkni silněji a zkus znovu.'; $('#tst', el).className = 'ct-st big ' + (offs.length ? 'ok' : 'bad');
+        // tempo, kterým opravdu brnkal (medián rozestupů mezi údery kolem jedné doby)
+        const beat = 60 / 70, gaps = ons.slice(1).map((x, i) => x - ons[i]).filter(g => g > beat * 0.6 && g < beat * 1.5).sort((x, y) => x - y);
+        const played = gaps.length >= 3 ? Math.round(60 / gaps[gaps.length >> 1]) : null;
+        res.rhy = { t0, t1: rel(), bpm: 70, played, offsMs: offs, acc: +lane.acc().toFixed(2), log };
+        const tempoMsg = played && played > 70 * 1.08 ? ` Brnkáš ale rychleji (asi ${played} za minutu místo 70) – zpomal a čekej na cvaknutí.` : played && played < 70 * 0.92 ? ` Brnkáš ale pomaleji (asi ${played} místo 70) – trochu zrychli.` : '';
+        $('#tst', el).innerHTML = offs.length ? `Zaznamenal jsem ${offs.length} úderů.${tempoMsg} Dej Další.` : 'Nezachytil jsem žádný úder – brnkni silněji a zkus znovu.'; $('#tst', el).className = 'ct-st big ' + (offs.length ? 'ok' : 'bad');
         a.disabled = false; a.innerHTML = `${ico('mic')} Nahrát znovu`;
       });
       return {
-        frame: t => { gv.draw(t); lane.frame(t); if (capturing) { if (AE.st.onsetN !== lastOn) { lastOn = AE.st.onsetN; const k = Math.round((AE.st.onset - seq.t0) / seq.sd); offs.push(Math.round((AE.st.onset - (seq.t0 + k * seq.sd)) * 1000)); } if (AE.st.active) log.push(row()); } },
+        frame: t => { gv.draw(t); lane.frame(t); if (capturing) { if (AE.st.onsetN !== lastOn) { lastOn = AE.st.onsetN; ons.push(AE.st.onset); const k = Math.round((AE.st.onset - seq.t0) / seq.sd); offs.push(Math.round((AE.st.onset - (seq.t0 + k * seq.sd)) * 1000)); } if (AE.st.active) log.push(row()); } },
         destroy: () => { seq.stop(); gv.destroy(); },
       };
     }

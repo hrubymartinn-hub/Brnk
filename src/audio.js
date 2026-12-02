@@ -11,7 +11,7 @@ const AE = (() => {
   const GUM = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
   let gen = 0, zeroRun = 0, lastCT = -1, lastAdv = 0;
   // šum v místnosti: minimum hlasitosti v půlvteřinových blocích za posledních ~4 s
-  const nfRing = []; let nfMin = 9, nfN = 0, held = null;
+  const nfRing = []; let nfMin = 9, nfN = 0, held = null, onPk = 0, onDip = true;
   function build() {
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC({ latencyHint: 'interactive' });
@@ -138,13 +138,15 @@ const AE = (() => {
     if (rms > 1e-6) nfMin = Math.min(nfMin, rms);
     if (++nfN >= 30) { nfRing.push(nfMin); if (nfRing.length > 8) nfRing.shift(); nfMin = 9; nfN = 0; st.nf = Math.max(3e-5, Math.min(...nfRing)); }
     // práh pro výšku tónu a akordy: kousek nad šumem (tichý mikrofon iPhonu), nejvýš původní práh
-    st.lo = Math.min(P.gate * 0.5, Math.max(0.0012, st.nf * P.nfK));
+    st.lo = Math.min(P.gate * 0.5, Math.max(0.0005, st.nf * P.nfK));
     hist.push(rms); if (hist.length > 7) hist.shift();
     let mn = 9; for (let i = 0; i < hist.length - 1; i++) mn = Math.min(mn, hist[i]);
-    if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.09) {
-      st.onset = t - 512 / sr - P.latency; st.onsetN++;
+    // úder: prudký nárůst nad práh; další až poté, co hlasitost aspoň trochu klesla (pomalé brnknutí přes 6 strun = 1 úder)
+    onPk = Math.max(onPk, rms); if (rms < onPk * 0.8) onDip = true;
+    if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.12 && (onDip || t - st.onset > 0.35)) {
+      st.onset = t - 512 / sr - P.latency; st.onsetN++; onPk = rms; onDip = false;
     }
-    st.active = rms > Math.min(P.gate * 0.6, st.lo * 2);
+    st.active = rms > Math.min(P.gate * 0.6, Math.max(st.lo * 2, 0.002));
     if (st.active) st.lastSound = t;
     if (rms > st.lo) {
       const half = 1024 + Math.floor(sr / 2 / 62) + 4, off = n - half * 2;

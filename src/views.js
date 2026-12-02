@@ -837,7 +837,7 @@ function viewTest(main) {
         frame: t => {
           gv.draw(t); if (k >= seq.length) return;
           const p = AE.st.pitch, [s, f] = seq[k], target = T.OPEN[s] + f; if (AE.st.active) log.push(row());
-          if (p && p.conf > 0.82) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: 6 - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
+          if (p && p.conf > 0.75) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: 6 - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
         },
         destroy: () => { gv.destroy(); res[st.id] = { t0, t1: rel(), got: out, log: log.slice(-500) }; },
       };
@@ -871,18 +871,22 @@ function viewTest(main) {
       el.innerHTML = head + `<div class="gvw tall"><canvas class="gv"></canvas></div>${laneHTML(PAT.down4)}<div class="row"><button class="btn pri lg" data-a="rec">${ico('mic')} Nahrát</button></div><div class="ct-st big" id="tst">Dej Nahrát a brnkej s cvaknutím.</div>`;
       const seq = new Seq({ bpm: 70, pat: PAT.down4, bars: [['Emi']], loop: true, gtr: false, click: true });
       const gv = new GV($('.gv', el)); gv.seq = seq; gv.setChord('Emi'); gv.listen = true; const lane = new Lane($('.lane', el), seq);
-      let capturing = false, offs = [], lastOn = AE.st.onsetN, t0 = 0, log = [];
+      let capturing = false, offs = [], ons = [], lastOn = AE.st.onsetN, t0 = 0, log = [];
       el.addEventListener('click', async e => {
         const a = e.target.closest('[data-a="rec"]'); if (!a || capturing) return;
-        a.disabled = true; offs = []; log = []; capturing = true; t0 = rel(); lastOn = AE.st.onsetN; lane.stat = { ok: 0, meh: 0, bad: 0, n: 0 }; await seq.start();
+        a.disabled = true; offs = []; ons = []; log = []; capturing = true; t0 = rel(); lastOn = AE.st.onsetN; lane.stat = { ok: 0, meh: 0, bad: 0, n: 0 }; await seq.start();
         $('#tst', el).textContent = 'Brnkni na každé cvaknutí…';
         await new Promise(r => setTimeout(r, 12000)); seq.stop(); capturing = false;
-        res.rhy = { t0, t1: rel(), bpm: 70, offsMs: offs, acc: +lane.acc().toFixed(2), log };
-        $('#tst', el).innerHTML = offs.length ? `Zaznamenal jsem ${offs.length} úderů. Dej Další.` : 'Nezachytil jsem žádný úder – brnkni silněji a zkus znovu.'; $('#tst', el).className = 'ct-st big ' + (offs.length ? 'ok' : 'bad');
+        // tempo, kterým opravdu brnkal (medián rozestupů mezi údery kolem jedné doby)
+        const beat = 60 / 70, gaps = ons.slice(1).map((x, i) => x - ons[i]).filter(g => g > beat * 0.6 && g < beat * 1.5).sort((x, y) => x - y);
+        const played = gaps.length >= 3 ? Math.round(60 / gaps[gaps.length >> 1]) : null;
+        res.rhy = { t0, t1: rel(), bpm: 70, played, offsMs: offs, acc: +lane.acc().toFixed(2), log };
+        const tempoMsg = played && played > 70 * 1.08 ? ` Brnkáš ale rychleji (asi ${played} za minutu místo 70) – zpomal a čekej na cvaknutí.` : played && played < 70 * 0.92 ? ` Brnkáš ale pomaleji (asi ${played} místo 70) – trochu zrychli.` : '';
+        $('#tst', el).innerHTML = offs.length ? `Zaznamenal jsem ${offs.length} úderů.${tempoMsg} Dej Další.` : 'Nezachytil jsem žádný úder – brnkni silněji a zkus znovu.'; $('#tst', el).className = 'ct-st big ' + (offs.length ? 'ok' : 'bad');
         a.disabled = false; a.innerHTML = `${ico('mic')} Nahrát znovu`;
       });
       return {
-        frame: t => { gv.draw(t); lane.frame(t); if (capturing) { if (AE.st.onsetN !== lastOn) { lastOn = AE.st.onsetN; const k = Math.round((AE.st.onset - seq.t0) / seq.sd); offs.push(Math.round((AE.st.onset - (seq.t0 + k * seq.sd)) * 1000)); } if (AE.st.active) log.push(row()); } },
+        frame: t => { gv.draw(t); lane.frame(t); if (capturing) { if (AE.st.onsetN !== lastOn) { lastOn = AE.st.onsetN; ons.push(AE.st.onset); const k = Math.round((AE.st.onset - seq.t0) / seq.sd); offs.push(Math.round((AE.st.onset - (seq.t0 + k * seq.sd)) * 1000)); } if (AE.st.active) log.push(row()); } },
         destroy: () => { seq.stop(); gv.destroy(); },
       };
     }
