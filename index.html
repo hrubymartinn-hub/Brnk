@@ -1642,7 +1642,7 @@ class TuneGuide {
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
 let V = null;                 // aktuální obrazovka {frame, destroy}
 const F = { lvl: 0, o: 'all', can: false, vid: false }; // filtry písní
-const BUILD = '20261202-201728';
+const BUILD = '20261202-201854';
 const vidOf = s => { if (s.custom) return s.yt || ''; const m = S.songs[s.id]; return m && m.yt != null ? m.yt : (s.yt || ''); };
 
 // ---- písně: sjednocení vestavěných a vlastních ----
@@ -2608,7 +2608,8 @@ function settings() {
   <div class="set"><span>Zpoždění TV (AirPlay): <b id="latv">${s.lat} ms</b></span><div class="row"><button class="btn" id="cal">Kalibrovat</button><button class="btn" id="cal0">Vynulovat</button></div><p class="hint" id="calm">Kalibrace: zapni mikrofon, pak 8× brnkni přesně s kliknutím metronomu.</p></div>
   <div class="set"><span>Mikrofon a ladění poslechu</span><div class="row"><button class="btn" id="mhelp">Jak povolit mikrofon</button><a class="btn pri" href="#test" data-close>Test s kytarou (průvodce)</a><button class="btn" id="diag">Rychlá diagnostika</button></div><p class="hint">Test tě provede krok po kroku a vytvoří soubor pro Clauda – podle něj doladím rozpoznávání.</p></div>
   <div class="set"><span>Úroveň a akordy</span><div class="row"><button class="btn" id="onb">Změnit, kde začínám</button><button class="btn" id="rst">Smazat postup</button></div></div>
-  <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku, otevři Ovládací centrum → Zrcadlení obrazovky → Apple TV / AirPlay televize. Tip: přidej si appku na plochu (Sdílet → Přidat na plochu), zmizí lišta prohlížeče.</p></div>`, el => {
+  <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku, otevři Ovládací centrum → Zrcadlení obrazovky → Apple TV / AirPlay televize. Tip: přidej si appku na plochu (Sdílet → Přidat na plochu), zmizí lišta prohlížeče.</p></div>
+  <p class="fine">Verze appky: ${BUILD.startsWith('__') ? 'vývojová' : BUILD.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d$/, (m, y, mo, d, h, mi) => `${+d}. ${+mo}. ${y}, ${h}:${mi} UTC`)}</p>`, el => {
     el.addEventListener('click', async e => {
       const b = e.target.closest('[data-k]');
       if (b) { const k = b.dataset.k; let v = b.dataset.v; if (k === 'lefty') v = v === '1'; if (k === 'sens') v = +v; s[k] = v; save(); applySettings(); $$(`[data-k="${k}"]`, el).forEach(x => x.classList.toggle('on', x === b)); if (k === 'nota' || k === 'lefty') route(); }
