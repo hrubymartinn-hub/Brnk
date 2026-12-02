@@ -3,7 +3,7 @@ const T = (() => {
   const OPEN = [40, 45, 50, 55, 59, 64]; // index 0 = 6. struna (E), 5 = 1. struna (e)
   const PC_CZ = ['C','Cis','D','Es','E','F','Fis','G','As','A','B','H'];
   const PC_IN = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-  const STR = { cz: ['E','A','D','G','H','E'], in: ['E','A','D','G','B','E'] };
+  const STR = { cz: ['E','A','D','G','H','e'], in: ['E','A','D','G','B','e'] };
   const Q = {
     maj: { cz: '', in: '' },       min: { cz: 'mi', in: 'm' },
     '7': { cz: '7', in: '7' },     m7: { cz: 'mi7', in: 'm7' },
@@ -189,9 +189,12 @@ const T = (() => {
   function template(name, capo = 0) {
     const ck = name + '|' + capo;
     if (tplCache.has(ck)) return tplCache.get(ck);
-    const v = voicing(name);
+    const t = tplNotes(notes(voicing(name), capo));
+    tplCache.set(ck, t); return t;
+  }
+  function tplNotes(ms) {
     const t = new Float32Array(12);
-    for (const m of notes(v, capo)) {
+    for (const m of ms) {
       const f0 = 440 * 2 ** ((m - 69) / 12);
       for (let h = 1; h <= 6; h++) {
         const f = f0 * h; if (f > 1500) break;
@@ -201,7 +204,6 @@ const T = (() => {
     }
     let n = 0; for (const x of t) n += x * x; n = Math.sqrt(n) || 1;
     for (let i = 0; i < 12; i++) t[i] /= n;
-    tplCache.set(ck, t);
     return t;
   }
 
@@ -294,6 +296,6 @@ const T = (() => {
     return segs;
   }
 
-  return { OPEN, STR, PC_CZ, PC_IN, Q, parse, display, key, voicing, notes, bassString, altBass, baseFret, barres, template, chordLevel, transpose, capoSuggest, parseSheet, segments, detectNota, pcName, LIB };
+  return { OPEN, STR, PC_CZ, PC_IN, Q, parse, display, key, voicing, notes, bassString, altBass, baseFret, barres, template, tplNotes, chordLevel, transpose, capoSuggest, parseSheet, segments, detectNota, pcName, LIB };
 })();
 if (typeof module !== 'undefined') module.exports = T;

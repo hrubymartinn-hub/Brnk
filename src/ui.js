@@ -6,17 +6,19 @@ try { S = Object.assign(JSON.parse(JSON.stringify(DEF)), JSON.parse(localStorage
 catch (e) { S = JSON.parse(JSON.stringify(DEF)); }
 function save() { try { localStorage.setItem(LSKEY, JSON.stringify(S)); } catch (e) {} }
 function applySettings() {
-  AE.P.gate = [0.022, 0.012, 0.0065][S.set.sens] || 0.012;
+  AE.P.gate = [0.022, 0.012, 0.0065][S.set.sens] || 0.012; AE.P.nfK = [12, 8, 5][S.set.sens] || 8;
   AE.P.latency = (S.set.lat || 0) / 1000; AE.P.clickVol = S.set.click; AE.setVol(S.set.vol);
   document.body.classList.toggle('lefty', !!S.set.lefty);
 }
-const THR = () => [0.74, 0.8, 0.86][S.set.sens] || 0.8;
+const THR = () => [0.74, 0.8, 0.8][S.set.sens] || 0.8;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cn = (name) => { const ch = T.parse(name, 'cz'); return ch ? T.display(ch, S.set.nota) : name; };
 const strName = i => T.STR[S.set.nota][i];
+// název ladicího tónu struny; nejtenčí (k = 5) malým písmenem jako na ladičkách: e
+const tName = (k, m) => { const n = T.pcName(m, S.set.nota); return k === 5 ? n.toLowerCase() : n; };
 const LVLN = ['', 'Úplný začátek', 'Táborák', 'Rozšíření', 'F a prsty', 'Pokročilí'];
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3600); }
 const sameChord = (a, b) => { const x = T.parse(a), y = T.parse(b); return x && y && T.key(x) === T.key(y) && (x.variant || 0) === (y.variant || 0); };
@@ -85,13 +87,15 @@ class GV {
   strumNow(tok = 'D') { if (!this.v) return; AE.stringsFor(this.v, tok).forEach((i, k) => setTimeout(() => this.excite(i, 1), k * 14)); }
   destroy() { this.ro.disconnect(); }
   geo() {
-    const W = this.W, H = this.H, lab = 30;
+    const W = this.W, H = this.H;
     const yT = H * 0.13, yB = H * 0.80, gap = (yB - yT) / 5;
     const ys = [0, 1, 2, 3, 4, 5].map(i => yT + i * gap);
     let bf = 1; if (this.v) { bf = T.baseFret(this.v); }
-    const nf = 5, xN = lab + 20, xE = W * (this.o.noBody ? 0.97 : 0.63), fw = (xE - xN) / nf;
-    const xS = W * 0.81, r = Math.min(gap * 2.9, W * 0.12), xB = W - 10;
-    return { W, H, ys, gap, bf, nf, xN, xE, fw, xS, r, xB, lab };
+    // vlevo hlava kytary s kolíky, pak 5 políček, zlom krku a vpravo tělo s ozvučným otvorem
+    const hw = Math.max(48, Math.min(W * 0.13, 90)), xN = hw + 6;
+    const nf = 5, xE = W * (this.o.noBody ? 0.97 : 0.58), fw = (xE - xN) / nf, xK = this.o.noBody ? xE : W * 0.645;
+    const xS = W * 0.82, r = Math.min(gap * 2.9, W * 0.11), xB = W - 10;
+    return { W, H, ys, gap, bf, nf, xN, xE, xK, fw, xS, r, xB, hw };
   }
   draw(t) {
     const c = this.c, g = this.geo(), { W, H, ys, gap } = g; if (W < 10) return;
@@ -124,13 +128,29 @@ class GV {
     if (!this.o.noBody) {
       const gr = c.createRadialGradient(X(g.xS), H / 2, g.r * 0.6, X(g.xS), H / 2, W * 0.45);
       gr.addColorStop(0, '#5a4130'); gr.addColorStop(1, '#3a2a1f');
-      c.fillStyle = gr; c.beginPath(); c.roundRect(Math.min(X(g.xE - 8), X(W)), 2, Math.abs(X(W) - X(g.xE - 8)), H - 4, 18); c.fill();
+      c.fillStyle = gr; c.beginPath(); c.roundRect(Math.min(X(g.xK), X(W)), 2, Math.abs(X(W) - X(g.xK)), H - 4, 18); c.fill();
       c.fillStyle = '#120c09'; c.beginPath(); c.arc(X(g.xS), (ys[0] + ys[5]) / 2, g.r, 0, 7); c.fill();
       c.strokeStyle = 'rgba(53,208,198,.35)'; c.lineWidth = 3; c.beginPath(); c.arc(X(g.xS), (ys[0] + ys[5]) / 2, g.r + 7, 0, 7); c.stroke();
       c.strokeStyle = 'rgba(240,226,200,.18)'; c.lineWidth = 1.5; c.beginPath(); c.arc(X(g.xS), (ys[0] + ys[5]) / 2, g.r + 13, 0, 7); c.stroke();
       c.fillStyle = '#1a120d'; c.fillRect(Math.min(X(g.xB - 6), X(g.xB)), ys[0] - gap * 0.6, 6, gap * 6.2);
     }
-    // hmatník
+    // hlava kytary (kolíky) – odtud se počítají políčka
+    const hy0 = ys[0] - gap * 0.95, hy1 = ys[5] + gap * 0.95;
+    const hg = c.createLinearGradient(0, hy0, 0, hy1); hg.addColorStop(0, '#7a5639'); hg.addColorStop(1, '#5b3f2a');
+    c.fillStyle = hg; c.beginPath();
+    c.moveTo(X(g.xN), ys[0] - gap * 0.62); c.lineTo(X(4), hy0); c.lineTo(X(4), hy1); c.lineTo(X(g.xN), ys[5] + gap * 0.62); c.closePath(); c.fill();
+    // hmatník + zlom krku (políčka 6–14 vynechána, tělo je daleko)
+    if (!this.o.noBody) {
+      c.fillStyle = '#21140f'; c.fillRect(Math.min(X(g.xE), X(g.xK)), ys[0] - gap * 0.62, Math.abs(X(g.xK) - X(g.xE)), gap * 6.24);
+      // značka zlomu: krk pokračuje dál k tělu (políčka 6–14 nejsou nakreslená)
+      const zx = (g.xE + g.xK) / 2, zw = Math.max(3, (g.xK - g.xE) * 0.14), y0 = ys[0] - gap * 0.75, y1 = ys[5] + gap * 0.75, nz = 10;
+      c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath();
+      for (let k = 0; k <= nz; k++) c.lineTo(X(zx - zw * 0.5 + (k % 2 ? zw * 0.6 : 0)), y0 + (y1 - y0) * k / nz);
+      for (let k = nz; k >= 0; k--) c.lineTo(X(zx + zw * 0.5 + (k % 2 ? zw * 0.6 : 0)), y0 + (y1 - y0) * k / nz);
+      c.closePath(); c.fill(); c.restore();
+      c.strokeStyle = 'rgba(244,234,219,.45)'; c.lineWidth = 1.5;
+      for (const o of [-0.5, 0.5]) { c.beginPath(); for (let k = 0; k <= nz; k++) c.lineTo(X(zx + zw * o + (k % 2 ? zw * 0.6 : 0)), y0 + (y1 - y0) * k / nz); c.stroke(); }
+    }
     c.fillStyle = '#21140f'; c.fillRect(Math.min(X(g.xN), X(g.xE)), ys[0] - gap * 0.62, Math.abs(X(g.xE) - X(g.xN)), gap * 6.24);
     const inl = [3, 5, 7, 9, 15, 17];
     for (let f = 1; f <= g.nf; f++) {
@@ -147,6 +167,9 @@ class GV {
     // čísla pražců
     c.fillStyle = 'rgba(244,234,219,.55)'; c.font = `600 ${Math.max(10, gap * 0.34)}px Outfit,system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
     for (let f = 1; f <= g.nf; f++) c.fillText(g.bf + f - 1, X(g.xN + (f - 0.5) * g.fw), ys[5] + gap * 0.98);
+    c.font = `600 ${Math.max(9, gap * 0.3)}px Outfit,system-ui`; c.fillStyle = 'rgba(244,234,219,.45)';
+    c.fillText(g.bf === 1 ? 'hlava' : '', X(g.hw / 2 + 2), ys[5] + gap * 0.98);
+    if (!this.o.noBody) c.fillText('tělo', X((g.xK + g.xS) / 2 + 4), ys[5] + gap * 0.98);
     // struny
     const th = [3.4, 2.8, 2.3, 1.8, 1.35, 1.05];
     for (let i = 0; i < 6; i++) {
@@ -157,7 +180,7 @@ class GV {
       c.lineWidth = th[i];
       if (this.amp[i] > 0.05) { c.shadowColor = COL.acc; c.shadowBlur = 14 * this.amp[i]; }
       c.beginPath();
-      const x0 = g.xN - 14, x1 = g.xB;
+      const x0 = 10 + (i < 3 || S.set.head === '6' ? i : 5 - i) * (g.hw - 22) / 5, x1 = g.xB;
       for (let s = 0; s <= 40; s++) { const u = s / 40, x = x0 + (x1 - x0) * u; const y = ys[i] + a * Math.sin(Math.PI * u); s ? c.lineTo(X(x), y) : c.moveTo(X(x), y); }
       c.stroke(); c.shadowBlur = 0;
     }
@@ -166,10 +189,12 @@ class GV {
     for (let i = 0; i < 6; i++) {
       const mk = this.marks[i];
       c.fillStyle = mk === 'ok' ? COL.ok : mk === 'bad' ? COL.bad : mk === 'cur' ? COL.acc : 'rgba(244,234,219,.7)';
-      c.fillText(strName(i), X(12), ys[i]);
-      if (mk === 'cur') { c.strokeStyle = COL.acc; c.lineWidth = 2; c.beginPath(); c.arc(X(12), ys[i], gap * 0.4 + Math.sin(t * 6) * 2, 0, 7); c.stroke(); }
+      const xl = g.xN - 30;
+      c.save(); c.fillStyle = 'rgba(22,16,12,.78)'; c.beginPath(); c.arc(X(xl), ys[i], Math.max(8, gap * 0.36), 0, 7); c.fill(); c.restore();
+      c.fillText(strName(i), X(xl), ys[i] + 0.5);
+      if (mk === 'cur') { c.strokeStyle = COL.acc; c.lineWidth = 2; c.beginPath(); c.arc(X(xl), ys[i], gap * 0.42 + Math.sin(t * 6) * 2, 0, 7); c.stroke(); }
       if (this.v) {
-        const f = this.v.fr[i], xm = g.xN - 12;
+        const f = this.v.fr[i], xm = g.xN - 11;
         if (f < 0) { c.fillStyle = COL.bad; c.fillText('×', X(xm), ys[i]); }
         else if (f === 0) { c.strokeStyle = COL.acc; c.lineWidth = 2; c.beginPath(); c.arc(X(xm), ys[i], gap * 0.2, 0, 7); c.stroke(); }
       }
@@ -196,7 +221,7 @@ class GV {
       });
       this.v.fr.forEach((f, i) => { if (!inBar.has(i)) dot(i, f, this.v.fi[i]); });
     }
-    if (this.notes) this.notes.forEach(n => { if (n.f > 0) dot(n.s, n.f, n.fi, n.st); else if (n.st) { c.strokeStyle = n.st === 'ok' ? COL.ok : '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(X(g.xN - 12), ys[n.s], gap * 0.3 + (n.st === 'target' ? Math.sin(t * 6) * 2 : 0), 0, 7); c.stroke(); } });
+    if (this.notes) this.notes.forEach(n => { if (n.f > 0) dot(n.s, n.f, n.fi, n.st); else if (n.st) { c.strokeStyle = n.st === 'ok' ? COL.ok : '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(X(g.xN - 11), ys[n.s], gap * 0.3 + (n.st === 'target' ? Math.sin(t * 6) * 2 : 0), 0, 7); c.stroke(); } });
     // trsátko
     if (!this.o.noBody && this.o.pick !== false) this.drawPick(t, g, X, p);
   }
@@ -258,7 +283,7 @@ class Lane {
 function tunerHTML() {
   const tg = tunTargets();
   return `<div class="tuner"><div class="tn-gauge">${gaugeSVG()}<div class="tn-note"><b>–</b><small></small></div></div><div class="tn-msg">Brnkni strunu</div>
-  <div class="tn-str">${[0, 1, 2, 3, 4, 5].map(i => `<button class="ts" data-s="${i}"><b>${esc(T.pcName(tg[i], S.set.nota))}</b><i>${6 - i}.</i></button>`).join('')}</div>
+  <div class="tn-str">${[0, 1, 2, 3, 4, 5].map(i => `<button class="ts" data-s="${i}"><b>${esc(tName(i, tg[i]))}</b><i>${6 - i}.</i></button>`).join('')}</div>
   <label class="tn-auto"><input type="checkbox" checked> Automaticky poznat strunu</label></div>`;
 }
 class Tuner {
@@ -299,8 +324,8 @@ class Tuner {
 function trainerHTML(name, compact) {
   const v = T.voicing(name);
   return `<div class="ct ${compact ? 'cmp' : ''}">
-    <div class="ct-l"><div class="ct-name">${esc(cn(name))}</div>${diagram(name)}<p class="tip">${esc(v.tip || '')}</p></div>
-    <div class="ct-r"><div class="gvw"><canvas class="gv"></canvas></div>
+    <div class="ct-l"><div class="ct-name">${esc(cn(name))}</div>${diagram(name)}<p class="dcap">Diagram = kytara postavená čelem k tobě. Prsty kladeš podle obrázku vpravo.</p><p class="tip">${esc(v.tip || '')}</p></div>
+    <div class="ct-r"><div class="gvw"><canvas class="gv"></canvas></div>${VIEWCAP}
     <div class="ct-act"><button class="btn" data-a="hear">${ico('ear')} Poslechnout</button><button class="btn" data-a="strs">Struna po struně</button><button class="btn pri" data-a="chk">${ico('mic')} Zkontrolovat akord</button></div>
     <div class="ct-st" aria-live="polite">Nastav prsty podle obrázku. Barvy = prsty.</div></div></div>`;
 }
@@ -345,7 +370,7 @@ class Trainer {
     if (this.mode === 'chk') {
       const j = judgeChord(this.name, [], 0, THR());
       if (j.ok) { this.cnt++; } else if (!j.quiet) this.cnt = Math.max(0, this.cnt - 1);
-      if (!j.quiet) this.say(`Slyším ${esc(cn(j.best))} · shoda ${Math.round(j.sim * 100)} %`, j.ok ? 'ok' : '');
+      if (!j.quiet) { const sh = !j.ok && shapeHint(this.name); this.say(sh ? SHAPE_MSG[sh] : `Slyším ${esc(cn(j.best))} · shoda ${Math.round(j.sim * 100)} %`, j.ok ? 'ok' : sh ? 'bad' : ''); }
       if (this.cnt > 8) { this.mode = 'idle'; this.passed = true; this.say(`${esc(cn(this.name))} zní čistě!`, 'ok big'); AE.chime(); know(this.name); this.onPass && this.onPass(); }
       if (AE.now() - this.t0 > 25) { this.mode = 'idle'; this.say('Zatím to nesedí. Zkus „Struna po struně“, pozná, která struna zlobí.', 'bad'); }
     }
@@ -462,11 +487,11 @@ class TuneGuide {
     const tg = tunTargets(), i = this.i;
     el.innerHTML = `<div class="tgd"><div class="tgd-h" id="tgh">${headSVG(S.set.head, i, this.dir)}</div>
     <div class="tgd-r"><small class="tgd-s">Struna ${i + 1} z 6 · ${esc((TUNS[S.set.tun] || TUNS.std).n)} ladění</small>
-      <h3>${6 - i}. struna – ${esc(T.pcName(tg[i], S.set.nota))}</h3><p class="tgd-w">${WHERE[i]}. Brnkni ji a nech znít, kolíkem toč pomalu.</p>
+      <h3>${6 - i}. struna – ${esc(tName(i, tg[i]))}</h3><p class="tgd-w">${WHERE[i]}. Brnkni ji a nech znít, kolíkem toč pomalu.</p>
       <div class="tn-gauge">${gaugeSVG()}<div class="tn-note"><b>–</b><small></small></div></div>
       <div class="tgd-msg" aria-live="polite">Brnkni ${6 - i}. strunu</div><div class="tgd-tr"></div>
       <div class="row"><button class="btn" data-g="ref">${ico('ear')} Tón struny</button><button class="btn" data-g="prev">Předchozí</button><button class="btn" data-g="next">Přeskočit</button></div></div>
-    <div class="tgd-strs">${[0, 1, 2, 3, 4, 5].map(k => `<button class="ts ${k === i ? 'on' : ''} ${this.ok.has(k) ? 'ok' : ''}" data-s="${k}"><b>${esc(T.pcName(tg[k], S.set.nota))}</b><i>${6 - k}.</i></button>`).join('')}</div>
+    <div class="tgd-strs">${[0, 1, 2, 3, 4, 5].map(k => `<button class="ts ${k === i ? 'on' : ''} ${this.ok.has(k) ? 'ok' : ''}" data-s="${k}"><b>${esc(tName(k, tg[k]))}</b><i>${6 - k}.</i></button>`).join('')}</div>
     <p class="fine tgd-f">Hlava kytary zepředu. Šipka ukazuje obvyklý směr – appka pozná, jestli točíš správně. <button class="lnk" data-g="setup">Jiná kytara / ladění</button></p></div>`;
   }
   click(e) {
@@ -496,20 +521,29 @@ class TuneGuide {
     if (!p || p.conf < 0.8) { this.miss += dt; if (this.miss > 0.35) this.hist = []; if (this.miss > 4) { msg.textContent = `Brnkni ${6 - this.i}. strunu (${WHERE[this.i]})`; tr.textContent = ''; this.el.classList.remove('in'); } return; }
     this.miss = 0;
     let m = p.midi; if (Math.abs(m - 12 - tg) < 0.7) m -= 12; else if (Math.abs(m + 12 - tg) < 0.7) m += 12;
-    const cents = (m - tg) * 100;
+    let cents = (m - tg) * 100;
     let near = -1, nd = 9; tgs.forEach((o, k) => { const d = Math.abs(p.midi - o); if (d < nd) { nd = d; near = k; } });
     this.c += (Math.max(-60, Math.min(60, cents)) - this.c) * 0.35;
     $('.ndl', this.el).style.transform = `rotate(${Math.max(-50, Math.min(50, this.c)) * 0.9}deg)`;
     $('.tn-note b', this.el).textContent = T.pcName(Math.round(m), S.set.nota); $('.tn-note small', this.el).textContent = (cents >= 0 ? '+' : '') + Math.round(cents) + ' c';
     if (near !== this.i && nd < 0.5 && Math.abs(cents) > 200) { msg.textContent = `Tohle zní jako ${6 - near}. struna – brnkni ${6 - this.i}. (${WHERE[this.i]})`; tr.textContent = ''; return; }
     this.hist.push([t, cents]); while (this.hist.length && t - this.hist[0][0] > 0.7) this.hist.shift();
-    const inT = Math.abs(cents) < 4; this.el.classList.toggle('in', inT);
+    // úsudek z mediánu posledního půl vteřiny (náběh tónu bývá o pár centů výš a mikrofon telefonu kolísá)
+    const rec = this.hist.filter(h => t - h[0] <= 0.4), span = rec.length ? t - rec[0][0] : 0;
+    const med = rec.length >= 4 && span >= 0.15 ? rec.map(h => h[1]).sort((a, b) => a - b)[rec.length >> 1] : null;
+    const inT = med != null && Math.abs(med) < 5 && AE.now() - AE.st.onset > 0.12; this.el.classList.toggle('in', inT);
+    if (med != null) $('.tn-note small', this.el).textContent = (med >= 0 ? '+' : '') + Math.round(med) + ' c';
+    if (!inT && med != null && Math.abs(med) < 9) {
+      if (AE.now() - AE.st.onset > 0.5) this.hold = Math.max(0, this.hold - dt); const nd = med < 0 ? 'up' : 'down';
+      if (nd !== this.dir) { this.dir = nd; $('#tgh', this.el).innerHTML = headSVG(S.set.head, this.i, nd); }
+      msg.textContent = med < 0 ? 'Skoro – ještě malinko přitáhni' : 'Skoro – ještě malinko povol'; tr.textContent = ''; return;
+    }
     if (inT) {
       this.hold += dt; msg.textContent = 'Naladěno – nech být'; tr.textContent = ''; if (this.dir) { this.dir = null; $('#tgh', this.el).innerHTML = headSVG(S.set.head, this.i, null); }
-      if (this.hold > 0.6) { this.ok.add(this.i); AE.chime(); $$('.tgd-strs .ts', this.el)[this.i].classList.add('ok'); msg.textContent = `${6 - this.i}. struna je naladěná ✓`; this.adv = 1.1; }
+      if (this.hold > 0.4) { this.ok.add(this.i); AE.chime(); $$('.tgd-strs .ts', this.el)[this.i].classList.add('ok'); msg.textContent = `${6 - this.i}. struna je naladěná ✓`; this.adv = 1.1; }
       return;
     }
-    this.hold = 0;
+    this.hold = 0; if (med != null && Math.abs(med) < 300) cents = med;
     const need = cents < 0 ? 'up' : 'down';
     if (need !== this.dir) { this.dir = need; $('#tgh', this.el).innerHTML = headSVG(S.set.head, this.i, need); }
     msg.textContent = Math.abs(cents) > 300 ? (cents < 0 ? 'Hodně nízko – přitáhni, toč víc' : 'Hodně vysoko – povol, toč víc') : cents < 0 ? 'Nízko – přitáhni' : 'Vysoko – povol';

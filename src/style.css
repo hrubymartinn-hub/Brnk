@@ -386,3 +386,43 @@ b.f1{color:var(--f1)}b.f2{color:var(--f2)}b.f3{color:var(--f3)}b.f4{color:var(--
 .upd{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:70;display:flex;align-items:center;gap:10px;width:min(560px,94vw);padding:10px 10px 10px 16px;border-radius:16px;background:var(--card2);border:1px solid var(--acc);box-shadow:0 14px 40px rgba(0,0,0,.5)}
 .upd span{flex:1;font-size:15px}
 .upd .ib{width:40px;height:40px}
+.vcap{margin:10px 0 4px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px}
+.vcap summary{cursor:pointer;padding:11px 0;font-weight:600;display:flex;align-items:center;gap:8px;list-style:none}
+.vcap summary::-webkit-details-marker{display:none}
+.vcap summary svg{width:18px;height:18px;color:var(--acc)}
+.vcap ul{margin:0 0 12px;padding-left:18px;display:grid;gap:6px;color:var(--mute)}
+.vcap b{color:var(--ink)}
+.dcap{font-size:12px;color:var(--mute);margin:6px 0 0;line-height:1.35;max-width:220px}
+/* na výšku jsou obaly sloupců průhledné */
+.sb-l,.sb-r{display:contents}
+/* ---- telefon na šířku / AirPlay na TV: všechno se musí vejít do ~390 px výšky ---- */
+@media (orientation:landscape) and (max-height:500px){
+  #app{grid-template-columns:62px minmax(0,1fr)}
+  #nav{padding:calc(4px + env(safe-area-inset-top)) 4px 4px calc(4px + env(safe-area-inset-left));gap:1px}
+  #nav .brand{display:none}
+  .nv{min-height:0;flex:1 1 0;max-height:54px;padding:2px;font-size:10px;gap:1px;border-radius:10px}
+  .nv .ic{width:20px;height:20px}
+  #setb span{display:none}
+  .nv.mic .lvl{right:6px;top:6px;height:16px}
+  .tins{font-size:15px;line-height:1.38;margin-bottom:6px}
+  .sh h3{font-size:21px}
+  .stage{padding:8px 14px 12px}
+  .stage .gvw{max-height:calc(100dvh - 170px);min-height:120px}
+  /* krok testu / lekce ve dvou sloupcích: vlevo návod, vpravo kytara a ovládání */
+  .stepbox.split{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.15fr);gap:0 18px;align-items:start}
+  .stepbox.split .sb-l,.stepbox.split .sb-r{min-width:0;display:block}
+  .stepbox.split .sb-r .gvw{max-height:calc(100dvh - 235px);min-height:110px}
+  .stepbox.split .row{margin:6px 0}.stepbox.split .row .btn{min-height:38px;padding:7px 12px}.stepbox.split .btn.lg{font-size:15px}.stepbox.split .ct-st.big{font-size:15px;padding:8px 12px;margin-top:4px}
+  .ct{gap:10px;grid-template-columns:minmax(110px,190px) minmax(0,1fr)}.ct-l{grid-template-columns:1fr;text-align:center;align-content:start}.ct-name{font-size:36px}.ct-l .dg{max-width:118px}.dcap{display:none}
+  .tgd-r .btn svg{display:none}
+  .ct .gvw{max-height:calc(100dvh - 225px)}.page .mnote{margin:4px 0}
+  .vcap summary{padding:7px 0;font-size:14px}.vcap{margin:6px 0 2px}
+  .tgd-r .row{flex-wrap:nowrap}.tgd-r .btn{min-height:36px;padding:6px 10px;font-size:14px}.tgd-f{font-size:12px;margin:2px 0 0}
+  .tgd-strs .ts{min-height:0;padding:4px}.tgd-strs .ts b{font-size:18px}
+  .page{padding-bottom:16px}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:700px){
+  .stepbox.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+  .tins{font-size:14px}
+}
+

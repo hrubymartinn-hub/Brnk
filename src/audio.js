@@ -5,11 +5,13 @@ const AE = (() => {
   const dec = new Float32Array(2048), yd = new Float32Array(1200);
   const hist = [];
   let frame = 0;
-  const st = { on: false, rms: 0, onset: -9, onsetN: 0, pitch: null, chroma: new Float32Array(12), chromaT: 0, active: false, lastSound: -9 };
-  const P = { gate: 0.012, latency: 0, vol: 0.8, clickVol: 0.7 };
+  const st = { on: false, rms: 0, nf: 0.001, lo: 0.006, onset: -9, onsetN: 0, pitch: null, chroma: new Float32Array(12), chromaT: 0, active: false, lastSound: -9 };
+  const P = { gate: 0.012, nfK: 8, latency: 0, vol: 0.8, clickVol: 0.7 };
 
   const GUM = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
   let gen = 0, zeroRun = 0, lastCT = -1, lastAdv = 0;
+  // šum v místnosti: minimum hlasitosti v půlvteřinových blocích za posledních ~4 s
+  const nfRing = []; let nfMin = 9, nfN = 0, held = null;
   function build() {
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC({ latencyHint: 'interactive' });
@@ -96,7 +98,13 @@ const AE = (() => {
     }
     let tau = -1;
     for (let t = tmin; t < tmax; t++) { if (yd[t] < 0.12) { while (t + 1 < tmax && yd[t + 1] < yd[t]) t++; tau = t; break; } }
-    if (tau < 0) { let mn = 9; for (let t = tmin; t < tmax; t++) if (yd[t] < mn) { mn = yd[t]; tau = t; } if (mn > 0.3) return null; }
+    if (tau < 0) {
+      // žádné jasné minimum: vezmi nejkratší periodu, která je skoro stejně dobrá jako ta nejlepší
+      // (jinak u tichého tónu s brumem vyjde o 1–2 oktávy níž)
+      let mn = 9; for (let t = tmin; t < tmax; t++) if (yd[t] < mn) mn = yd[t];
+      if (mn > 0.3) return null;
+      for (let t = tmin; t < tmax; t++) { if (yd[t] <= mn + 0.07) { while (t + 1 < tmax && yd[t + 1] < yd[t]) t++; tau = t; break; } }
+    }
     const a = yd[tau - 1], b = yd[tau], c = yd[tau + 1], den = a + c - 2 * b;
     const sh = Math.abs(den) > 1e-9 ? 0.5 * (a - c) / den : 0;
     const f = sr / (tau + sh);
@@ -127,19 +135,26 @@ const AE = (() => {
     let s = 0; for (let i = n - 1024; i < n; i++) s += td[i] * td[i];
     const rms = Math.sqrt(s / 1024); st.rms = rms;
     zeroRun = rms < 1e-7 ? zeroRun + 1 : 0;
+    if (rms > 1e-6) nfMin = Math.min(nfMin, rms);
+    if (++nfN >= 30) { nfRing.push(nfMin); if (nfRing.length > 8) nfRing.shift(); nfMin = 9; nfN = 0; st.nf = Math.max(3e-5, Math.min(...nfRing)); }
+    // práh pro výšku tónu a akordy: kousek nad šumem (tichý mikrofon iPhonu), nejvýš původní práh
+    st.lo = Math.min(P.gate * 0.5, Math.max(0.0012, st.nf * P.nfK));
     hist.push(rms); if (hist.length > 7) hist.shift();
     let mn = 9; for (let i = 0; i < hist.length - 1; i++) mn = Math.min(mn, hist[i]);
     if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.09) {
       st.onset = t - 512 / sr - P.latency; st.onsetN++;
     }
-    st.active = rms > P.gate * 0.6;
+    st.active = rms > Math.min(P.gate * 0.6, st.lo * 2);
     if (st.active) st.lastSound = t;
-    if (rms > P.gate * 0.5) {
+    if (rms > st.lo) {
       const half = 1024 + Math.floor(sr / 2 / 62) + 4, off = n - half * 2;
       for (let i = 0; i < half; i++) dec[i] = (td[off + 2 * i] + td[off + 2 * i + 1]) * 0.5;
-      st.pitch = yin(dec, half, sr / 2);
-    } else st.pitch = null;
-    if ((frame++ & 1) === 0 && rms > P.gate * 0.5) { an.getFloatFrequencyData(fd); chromaFrom(sr, an.fftSize, st.chroma); st.chromaT = t; }
+      const p = yin(dec, half, sr / 2);
+      // nový tón musí začít dost nahlas; v dozvuku jen pokračuje ten samý (jinak by vyskočil brum ze sítě apod.)
+      if (p && (rms > st.lo * 2.5 || (held != null && Math.abs(p.midi - held) < 0.7))) { st.pitch = p; held = p.midi; }
+      else { st.pitch = null; if (rms <= st.lo * 2.5 && p && p.conf > 0.9) held = null; }
+    } else { st.pitch = null; held = null; }
+    if ((frame++ & 1) === 0 && rms > st.lo) { an.getFloatFrequencyData(fd); chromaFrom(sr, an.fftSize, st.chroma); st.chromaT = t; }
   }
 
   // --- syntéza (Karplus-Strong) ---
@@ -213,8 +228,39 @@ function judgeChord(target, extra = [], capo = 0, thr = 0.8) {
   const ts = sims[target];
   const same = T.key(T.parse(best)) === T.key(T.parse(target));
   if (!same && ts >= bs - 0.02) { best = target; }
-  return { ok: ts >= thr && (same || ts >= bs - 0.02), sim: ts, best, bs };
+  // prázdné struny (prsty netlačí) nesmí projít jako akord
+  const ot = T.tplNotes(T.OPEN.map(m => m + capo)); let os = 0; for (let i = 0; i < 12; i++) os += ot[i] * st.chroma[i];
+  return { ok: ts >= thr && (same || ts >= bs - 0.02) && ts > os + 0.02, sim: ts, best, bs };
 }
+
+// Typické chyby začátečníka: prsty zrcadlově, nebo o strunu vedle.
+// Porovná slyšený akord s tvarem posunutým/zrcadleným; vrací 'mirror' | 'thin' | 'thick' | null.
+const shapeAcc = { name: null, sc: {} };
+function shapeHint(target, capo = 0) {
+  const st = AE.st;
+  if (!st.on || !st.active || AE.now() - st.chromaT > 0.2) return null;
+  const v = T.voicing(target); if (!v) return null;
+  if (shapeAcc.name !== target) { shapeAcc.name = target; shapeAcc.sc = { mirror: 0, thin: 0, thick: 0, open: 0 }; }
+  const fr = v.fr, c = st.chroma, pressed = [0, 1, 2, 3, 4, 5].filter(s => fr[s] > 0);
+  if (!pressed.length) return null;
+  const sim = f => { const t = T.tplNotes(f.map((x, s) => x < 0 ? null : T.OPEN[s] + x + capo).filter(x => x != null)); let r = 0; for (let i = 0; i < 12; i++) r += t[i] * c[i]; return r; };
+  const moved = map => { const out = fr.map(x => (x < 0 ? x : 0)); for (const s of pressed) { const d = map(s); if (d < 0 || d > 5) return null; out[d] = fr[s]; } return out; };
+  const base = sim(fr), open = sim(fr.map(x => (x < 0 ? x : 0))); let best = null, bv = 0;
+  for (const [k, map] of [['mirror', s => 5 - s], ['thin', s => s + 1], ['thick', s => s - 1], ['open', null]]) {
+    const f = map ? moved(map) : null; const val = k === 'open' ? open : f && f.join() !== fr.join() ? sim(f) : 0;
+    // zrcadlo/posun jen když sedí líp než prázdné struny (jinak prsty spíš netlačí)
+    const hit = val > 0.8 && val > base + 0.1 && (k === 'open' || val > open + 0.04);
+    shapeAcc.sc[k] = shapeAcc.sc[k] * 0.9 + (hit ? 0.1 : 0);
+    if (shapeAcc.sc[k] > bv) { bv = shapeAcc.sc[k]; best = k; }
+  }
+  return bv > 0.5 ? best : null;
+}
+const SHAPE_MSG = {
+  mirror: 'Prsty máš <b>zrcadlově</b>. Nejtlustší struna je u tebe nahoře, nejblíž obličeji – tečky z obrázku patří k ní blíž.',
+  thin: 'Prsty máš <b>o strunu níž</b> (k tenkým). Posuň je o jednu strunu nahoru, k tlustým.',
+  thick: 'Prsty máš <b>o strunu výš</b> (k tlustým). Posuň je o jednu strunu dolů, k tenkým.',
+  open: 'Zní to skoro jako <b>prázdné struny</b> – prsty asi netlačí. Zmáčkni struny pořádně špičkami prstů, blízko kovového pražce.',
+};
 
 // --- sekvencer (metronom + kytara + časování) ---
 const SEQS = new Set();
