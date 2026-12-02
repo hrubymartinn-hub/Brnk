@@ -24,7 +24,7 @@ const knows = n => S.known.some(k => sameChord(k, n) || (T.key(T.parse(k) || {})
 function know(n) { if (!knows(n)) { S.known.push(n); save(); toast(cn(n) + ' – nový akord v kapse!'); } }
 let wake = null;
 async function keepAwake(on) {
-  try { if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { wake.release(); wake = null; } } catch (e) {}
+  try { if (!on && AE.st.on) return; if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { wake.release(); wake = null; } } catch (e) {}
 }
 const ICON = {
   les: '<path d="M4 5h7v14H4zM13 5h7v14h-7z"/><path d="M7 9h2M7 12h2M16 9h2M16 12h2"/>',
@@ -356,19 +356,54 @@ class Trainer {
 // ===== Mikrofon =====
 async function setMic(on) {
   if (on) {
-    try { await AE.micOn(); applySettings(); toast('Mikrofon zapnutý – appka poslouchá'); }
+    try { await AE.micOn(); applySettings(); keepAwake(true); toast('Mikrofon zapnutý – appka poslouchá'); }
     catch (e) {
       let framed = false; try { framed = window.top !== window.self; } catch (x) { framed = true; }
       if (!framed && e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { micHelp(); return false; }
       const msg = framed ? 'V náhledu uvnitř Claude mikrofon nejde – otevři plnou verzi appky.' : !window.isSecureContext ? 'Mikrofon funguje jen přes https.' : 'Mikrofon se nepodařilo zapnout.';
       toast(msg); return false;
     }
-  } else AE.micOff();
+  } else { AE.micOff(); if (!document.body.classList.contains('focus')) keepAwake(false); }
   $('#micb').classList.toggle('on', AE.st.on);
   if (AE.st.on) $$('.mnote').forEach(x => x.remove());
   return AE.st.on;
 }
-async function needMic() { if (AE.st.on) return true; return setMic(true); }
+async function needMic() { if (AE.st.on) { if (!AE.healthy()) await wakeAudio(true); return AE.st.on; } return setMic(true); }
+
+// ===== Probuzení zvuku po zhasnutí displeje =====
+let wakeBusy = false, wakeLast = 0, visAt = performance.now();
+function wakeBar(on) {
+  let el = $('#wakebar');
+  if (!on) { el && el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div'); el.id = 'wakebar'; el.className = 'upd'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<span><b>Zvuk se po zhasnutí uspal.</b> Ťukni a jedeme dál.</span><button class="btn pri">Probudit</button><button class="ib" aria-label="Zavřít">${ico('x')}</button>`;
+  el.querySelector('.btn').onclick = () => wakeAudio(true);
+  el.querySelector('.ib').onclick = () => el.remove();
+  document.body.appendChild(el);
+}
+async function wakeAudio(hard) {
+  if (wakeBusy) return; wakeBusy = true;
+  const g0 = AE.gen, strict = performance.now() - visAt < 10000;
+  try {
+    const ok = await AE.revive(hard, strict);
+    if (ok) { wakeBar(false); if (AE.st.on) { keepAwake(true); if (AE.gen !== g0) toast('Mikrofon zase poslouchá'); } }
+    else wakeBar(true);
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { AE.micOff(); wakeBar(false); micHelp(); }
+    else wakeBar(true);
+  } finally {
+    wakeBusy = false; wakeLast = performance.now();
+    const b = $('#micb'); b && b.classList.toggle('on', AE.st.on);
+  }
+}
+function audioWatch() {
+  if (document.hidden || wakeBusy || !AE.ctx) return;
+  const p = performance.now();
+  if (p - visAt < 1500 || p - wakeLast < 4000) return;
+  if (!AE.healthy(p - visAt < 10000)) wakeAudio(false);
+}
+function audioVisible() { visAt = performance.now(); setTimeout(() => wakeAudio(false), 400); }
 
 // ===== Průvodce laděním =====
 const TUNS = { std: { n: 'Standardní', off: [0, 0, 0, 0, 0, 0] }, dropd: { n: 'Drop D', off: [-2, 0, 0, 0, 0, 0] }, half: { n: 'O půl tónu níž', off: [-1, -1, -1, -1, -1, -1] } };

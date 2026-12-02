@@ -8,35 +8,80 @@ const AE = (() => {
   const st = { on: false, rms: 0, onset: -9, onsetN: 0, pitch: null, chroma: new Float32Array(12), chromaT: 0, active: false, lastSound: -9 };
   const P = { gate: 0.012, latency: 0, vol: 0.8, clickVol: 0.7 };
 
+  const GUM = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+  let gen = 0, zeroRun = 0, lastCT = -1, lastAdv = 0;
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    master = ctx.createGain(); master.gain.value = P.vol;
+    master.connect(comp); comp.connect(ctx.destination);
+    lastCT = -1; lastAdv = performance.now();
+  }
   async function ensure() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      ctx = new AC({ latencyHint: 'interactive' });
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.ratio.value = 4;
-      master = ctx.createGain(); master.gain.value = P.vol;
-      master.connect(comp); comp.connect(ctx.destination);
-    }
+    if (!ctx) build();
     if (ctx.state !== 'running') { try { await ctx.resume(); } catch (e) {} }
     return ctx;
   }
   function unlock() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+  // napojí stream mikrofonu na analyzátor (analyzátor zůstává, mění se jen zdroj)
+  function wire() {
+    if (!an) {
+      an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0.15;
+      an.minDecibels = -120; an.maxDecibels = -10;
+      sink = ctx.createGain(); sink.gain.value = 0;
+      an.connect(sink); sink.connect(ctx.destination);
+      td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
+    }
+    src = ctx.createMediaStreamSource(stream); src.connect(an);
+    zeroRun = 0; gen++;
+  }
   async function micOn() {
     await ensure();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    src = ctx.createMediaStreamSource(stream);
-    an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0.15;
-    an.minDecibels = -120; an.maxDecibels = -10;
-    sink = ctx.createGain(); sink.gain.value = 0;
-    src.connect(an); an.connect(sink); sink.connect(ctx.destination);
-    td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
-    st.on = true;
+    stream = await navigator.mediaDevices.getUserMedia(GUM);
+    wire(); st.on = true;
   }
   function micOff() {
     if (stream) stream.getTracks().forEach(t => t.stop());
-    try { src && src.disconnect(); an && an.disconnect(); } catch (e) {}
-    stream = null; an = null; st.on = false; st.pitch = null; st.active = false;
+    try { src && src.disconnect(); an && an.disconnect(); sink && sink.disconnect(); } catch (e) {}
+    stream = null; src = null; an = null; sink = null; st.on = false; st.pitch = null; st.active = false;
+  }
+  // ---- zdraví po zhasnutí displeje / přerušení ----
+  function clockOk() {
+    if (!ctx) return true;
+    const c = ctx.currentTime, p = performance.now();
+    if (c !== lastCT) { lastCT = c; lastAdv = p; }
+    return ctx.state === 'running' && p - lastAdv < 1200;
+  }
+  function micOk(strict) {
+    if (!st.on) return true;
+    const tr = stream && stream.getAudioTracks()[0];
+    return !!tr && tr.readyState === 'live' && !tr.muted && !!an && !(strict && zeroRun > 90);
+  }
+  function healthy(strict) { return clockOk() && micOk(strict); }
+  function rebuild() {
+    const old = ctx;
+    try { src && src.disconnect(); } catch (e) {}
+    src = null; an = null; sink = null; master = null; ctx = null;
+    try { old && old.close(); } catch (e) {}
+    try { [...SEQS].forEach(q => q.stop()); } catch (e) {}
+    ksCache.clear(); build(); ctx.resume().catch(() => {});
+  }
+  // hard = volané z ťuknutí: když hodiny stojí, postaví zvuk znovu (musí proběhnout synchronně v gestu)
+  async function revive(hard, strict) {
+    if (!ctx) return true;
+    if (hard && !clockOk()) rebuild();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 900))]);
+    if (ctx.state !== 'running') return false;
+    if (st.on && !micOk(strict)) {
+      try { stream && stream.getTracks().forEach(t => t.stop()); src && src.disconnect(); } catch (e) {}
+      stream = await navigator.mediaDevices.getUserMedia(GUM);
+      wire();
+    } else if (st.on && !src) wire();
+    await new Promise(r => setTimeout(r, 250));
+    return clockOk() && micOk(false);
   }
   const now = () => (ctx ? ctx.currentTime : performance.now() / 1000);
 
@@ -81,6 +126,7 @@ const AE = (() => {
     const n = td.length, sr = ctx.sampleRate, t = ctx.currentTime;
     let s = 0; for (let i = n - 1024; i < n; i++) s += td[i] * td[i];
     const rms = Math.sqrt(s / 1024); st.rms = rms;
+    zeroRun = rms < 1e-7 ? zeroRun + 1 : 0;
     hist.push(rms); if (hist.length > 7) hist.shift();
     let mn = 9; for (let i = 0; i < hist.length - 1; i++) mn = Math.min(mn, hist[i]);
     if (rms > P.gate && rms > mn * 1.7 + P.gate * 0.25 && t - st.onset > 0.09) {
@@ -147,7 +193,7 @@ const AE = (() => {
   function chime() { if (!ctx) return; const t = ctx.currentTime; pluck(76, t, 0.25); pluck(83, t + 0.08, 0.2); }
   function setVol(v) { P.vol = v; if (master) master.gain.value = v; }
 
-  return { st, P, ensure, unlock, micOn, micOff, analyze, now, pluck, strum, stringsFor, click, chime, setVol, get ctx() { return ctx; }, get stream() { return stream; }, yin, ks };
+  return { st, P, ensure, unlock, micOn, micOff, analyze, now, pluck, strum, stringsFor, click, chime, setVol, get ctx() { return ctx; }, get stream() { return stream; }, get gen() { return gen; }, healthy, revive, yin, ks };
 })();
 
 // --- shoda akordu (chroma vs šablona) ---
@@ -171,6 +217,7 @@ function judgeChord(target, extra = [], capo = 0, thr = 0.8) {
 }
 
 // --- sekvencer (metronom + kytara + časování) ---
+const SEQS = new Set();
 class Seq {
   constructor(o) {
     Object.assign(this, { bpm: 80, pat: PAT.folk, bars: [['Emi']], loop: true, click: true, gtr: true, capo: 0, countIn: true, onEnd: null }, o);
@@ -182,7 +229,7 @@ class Seq {
   v(name) { return this.vcache[name] || (this.vcache[name] = T.voicing(name)); }
   async start(fromBar = 0) {
     await AE.ensure();
-    const c = AE.ctx; this.playing = true;
+    const c = AE.ctx; this.playing = true; SEQS.add(this);
     const beat = 60 / this.bpm, ci = this.countIn ? this.pat.beats * beat : 0;
     this.t0 = c.currentTime + 0.12 + ci - fromBar * this.spb * this.sd;
     this.next = fromBar * this.spb;
@@ -190,7 +237,7 @@ class Seq {
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 25); this.tick();
   }
-  stop() { this.playing = false; clearInterval(this.timer); }
+  stop() { this.playing = false; clearInterval(this.timer); SEQS.delete(this); }
   tick() {
     const c = AE.ctx; if (!c || !this.playing) return;
     const tot = this.total();

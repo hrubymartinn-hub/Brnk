@@ -765,15 +765,20 @@ function viewTest(main) {
     { id: 'rhy', h: '7. Do rytmu', b: 'Dej <b>Nahrát</b> – zapne se metronom. Na <b>každé cvaknutí</b> brnkni jednou dolů přes struny (prsty klidně nech na Emi). Vydrž asi 10 úderů.' },
     { id: 'done', h: 'Hotovo – pošli mi to', b: '' },
   ];
-  const res = {}; let si = 0, cur = null, rec = null, chunks = [], recMime = '', recT0 = 0;
+  const res = {}; let si = 0, cur = null, rec = null, recMime = '', recW0 = 0, recGen = -1; const segP = [];
   main.innerHTML = `<div class="lp"><header class="ph"><a class="ib" href="#lekce" aria-label="Zavřít test">${ico('back')}</a><div class="pt"><small>Pomoz doladit appku</small><h2>Test s kytarou</h2></div><div class="sdots">${STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div></header>
   <div class="stage" id="tstage"></div><footer class="pf"><button class="btn" id="tprev">${ico('back')} Zpět</button><span class="pfs" id="tpfs"></span><button class="btn pri" id="tnext">Začít</button></footer></div>`;
   const stage = $('#tstage', main);
-  const rel = () => +(AE.now() - recT0).toFixed(2);
+  const rel = () => +((performance.now() - recW0) / 1000).toFixed(2);
   const row = target => { const s = AE.st, r = { t: rel(), rms: +s.rms.toFixed(4) }; if (s.pitch) { r.m = +s.pitch.midi.toFixed(2); r.cf = +s.pitch.conf.toFixed(2); } if (target) { const j = judgeChord(target, [], 0, THR()); if (!j.quiet) { r.best = j.best; r.bs = +j.bs.toFixed(3); r.ts = +j.sim.toFixed(3); r.ok = j.ok ? 1 : 0; } } return r; };
-  async function startRec() {
-    recT0 = AE.now();
-    try { if (window.MediaRecorder && AE.stream && !rec) { recMime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', ''].find(m => !m || MediaRecorder.isTypeSupported(m)); rec = new MediaRecorder(AE.stream, recMime ? { mimeType: recMime } : undefined); chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(1000); } } catch (e) { rec = null; }
+  function startRec() {
+    if (!recW0) recW0 = performance.now();
+    try { if (window.MediaRecorder && AE.stream && !rec) { recMime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', ''].find(m => !m || MediaRecorder.isTypeSupported(m)); const r = new MediaRecorder(AE.stream, recMime ? { mimeType: recMime } : undefined), ch = []; r.ondataavailable = e => e.data.size && ch.push(e.data); r._ch = ch; r.start(1000); rec = r; recGen = AE.gen; if (segP.length) (res.segs = res.segs || []).push(rel()); } } catch (e) { rec = null; }
+  }
+  // uzavře aktuální úsek nahrávky (po zhasnutí displeje se mikrofon zapíná znovu → nový úsek)
+  function closeRec() {
+    const r = rec; rec = null; if (!r) return;
+    segP.push(new Promise(ok => { const mk = () => ok(r._ch.length ? new Blob(r._ch, { type: r.mimeType || recMime || 'audio/webm' }) : null); if (r.state === 'inactive') mk(); else { r.onstop = mk; try { r.stop(); } catch (e) { mk(); } } }));
   }
   function show(i) {
     if (cur && cur.destroy) cur.destroy();
@@ -860,16 +865,16 @@ function viewTest(main) {
       };
     }
     if (st.id === 'done') {
-      el.innerHTML = `<div class="sh"><h3>Hotovo – díky!</h3></div><div class="tins"><p>Teď mi pošli výsledky. <b>Ulož si oba soubory</b> (nahrávku a záznam) a v chatu s Claude je přilož přes <b>+ → Soubor</b>. Napiš k tomu klidně, co ti přišlo divné.</p></div><div id="tout"><p class="hint">Chystám soubory…</p></div>`;
+      el.innerHTML = `<div class="sh"><h3>Hotovo – díky!</h3></div><div class="tins"><p>Teď mi pošli výsledky. <b>Ulož si soubory</b> (nahrávku a záznam) a v chatu s Claude je přilož přes <b>+ → Soubor</b>. Napiš k tomu klidně, co ti přišlo divné.</p></div><div id="tout"><p class="hint">Chystám soubory…</p></div>`;
       (async () => {
-        const blob = rec ? await new Promise(r => { rec.onstop = () => r(new Blob(chunks, { type: rec.mimeType || recMime || 'audio/webm' })); try { rec.stop(); } catch (e) { r(null); } }) : null; rec = null;
+        closeRec(); const blobs = (await Promise.all(segP)).filter(b => b && b.size);
         const rep = { app: 'Brnk', kind: 'test', build: BUILD, when: new Date().toISOString(), ua: navigator.userAgent, sr: AE.ctx && AE.ctx.sampleRate, set: { sens: S.set.sens, lat: S.set.lat, gate: AE.P.gate, thr: THR(), tun: S.set.tun || 'std', head: S.set.head || null }, steps: res };
         const txt = JSON.stringify(rep), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'), nm = 'brnk-test-' + stamp;
         const files = [new File([txt], nm + '.json', { type: 'application/json' })];
-        if (blob && blob.size) files.push(new File([blob], nm + (/mp4/.test(blob.type) ? '.m4a' : '.webm'), { type: blob.type }));
+        blobs.forEach((b, i) => files.push(new File([b], nm + (blobs.length > 1 ? '-' + (i + 1) : '') + (/mp4/.test(b.type) ? '.m4a' : '.webm'), { type: b.type })));
         const canShare = navigator.canShare && navigator.canShare({ files });
         const sum = ['emi', 'ami', 'free'].filter(k => res[k]).map(k => `${k === 'free' ? 'Bez prstů' : cn(res[k].target)}: ${res[k].judged ? Math.round(res[k].ok / res[k].judged * 100) + ' % čistě' : 'nic neslyšel'}`).join(' · ');
-        $('#tout', el).innerHTML = `${sum ? `<p class="hint">${esc(sum)}</p>` : ''}<div class="row">${canShare ? '<button class="btn pri lg" id="tsh">Uložit / sdílet oba soubory</button>' : ''}${files.map((f, i) => `<a class="btn" id="tf${i}" download="${esc(f.name)}">Stáhnout ${f.name.endsWith('.json') ? 'záznam' : 'nahrávku'}</a>`).join('')}<button class="btn" id="tcp">Kopírovat záznam</button></div><p class="hint">Na iPhonu: „Uložit / sdílet“ → <b>Uložit do souborů</b>. Pak v Claude: <b>+ → Soubor</b> a oba vybrat.</p>`;
+        $('#tout', el).innerHTML = `${sum ? `<p class="hint">${esc(sum)}</p>` : ''}<div class="row">${canShare ? '<button class="btn pri lg" id="tsh">Uložit / sdílet soubory</button>' : ''}${files.map((f, i) => `<a class="btn" id="tf${i}" download="${esc(f.name)}">Stáhnout ${f.name.endsWith('.json') ? 'záznam' : 'nahrávku' + (blobs.length > 1 ? ' ' + i : '')}</a>`).join('')}<button class="btn" id="tcp">Kopírovat záznam</button></div><p class="hint">Na iPhonu: „Uložit / sdílet“ → <b>Uložit do souborů</b>. Pak v Claude: <b>+ → Soubor</b> a vybrat všechny.</p>`;
         files.forEach((f, i) => { $('#tf' + i, el).href = URL.createObjectURL(f); });
         if (canShare) $('#tsh', el).onclick = () => navigator.share({ files, title: 'Brnk – test s kytarou' }).catch(() => {});
         $('#tcp', el).onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Záznam zkopírován')).catch(() => toast('Kopírování se nepovedlo'));
@@ -881,12 +886,12 @@ function viewTest(main) {
   }
   $('#tprev', main).onclick = () => si > 0 && show(si - 1);
   $('#tnext', main).onclick = async () => {
-    if (si === 0) { if (!(await needMic())) return; await startRec(); }
+    if (si === 0) { if (!(await needMic())) return; startRec(); }
     if (si === STEPS.length - 1) { location.hash = '#lekce'; return; }
     show(si + 1);
   };
   show(0);
-  return { frame: (t, dt) => cur && cur.frame && cur.frame(t, dt), destroy: () => { cur && cur.destroy && cur.destroy(); try { rec && rec.state !== 'inactive' && rec.stop(); } catch (e) {} } };
+  return { frame: (t, dt) => { if (rec && AE.gen !== recGen && AE.stream) { closeRec(); startRec(); } cur && cur.frame && cur.frame(t, dt); }, destroy: () => { cur && cur.destroy && cur.destroy(); try { rec && rec.state !== 'inactive' && rec.stop(); } catch (e) {} } };
 }
 
 // ====== modální okno ======
@@ -1030,19 +1035,20 @@ function boot() {
   $('#micb').onclick = () => setMic(!AE.st.on);
   $('#setb').onclick = settings;
   window.addEventListener('hashchange', route);
-  document.addEventListener('pointerdown', () => AE.unlock(), { passive: true });
+  document.addEventListener('pointerdown', e => { AE.unlock(); if (AE.ctx && !wakeBusy && !e.target.closest('#wakebar') && !AE.healthy()) wakeAudio(false); }, { passive: true });
+  window.addEventListener('pageshow', e => { if (e.persisted) audioVisible(); });
   route();
   if (!S.onboard) onboard();
   let last = 0; const lv = $('#micb .lvl');
   const loop = () => {
     const t = AE.now(), dt = last ? Math.min(0.1, t - last) : 0.016; last = t;
-    AE.analyze();
+    AE.analyze(); audioWatch();
     if (AE.st.on) lv.style.transform = `scaleY(${Math.min(1, AE.st.rms * 18).toFixed(3)})`;
     try { V && V.frame && V.frame(t, dt); } catch (e) { console.error(e); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkUpdate(); if (wake === null && document.body.classList.contains('focus')) keepAwake(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkUpdate(); audioVisible(); if (wake === null && (AE.st.on || document.body.classList.contains('focus'))) keepAwake(true); } });
   setTimeout(() => checkUpdate(true), 2500); setInterval(() => checkUpdate(), 30 * 60000);
 }
 boot();
