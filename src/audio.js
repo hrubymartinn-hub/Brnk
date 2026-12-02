@@ -147,7 +147,7 @@ const AE = (() => {
   function chime() { if (!ctx) return; const t = ctx.currentTime; pluck(76, t, 0.25); pluck(83, t + 0.08, 0.2); }
   function setVol(v) { P.vol = v; if (master) master.gain.value = v; }
 
-  return { st, P, ensure, unlock, micOn, micOff, analyze, now, pluck, strum, stringsFor, click, chime, setVol, get ctx() { return ctx; }, yin, ks };
+  return { st, P, ensure, unlock, micOn, micOff, analyze, now, pluck, strum, stringsFor, click, chime, setVol, get ctx() { return ctx; }, get stream() { return stream; }, yin, ks };
 })();
 
 // --- shoda akordu (chroma vs šablona) ---
@@ -166,6 +166,7 @@ function judgeChord(target, extra = [], capo = 0, thr = 0.8) {
   for (const n of names) if (sims[n] > bs) { bs = sims[n]; best = n; }
   const ts = sims[target];
   const same = T.key(T.parse(best)) === T.key(T.parse(target));
+  if (!same && ts >= bs - 0.02) { best = target; }
   return { ok: ts >= thr && (same || ts >= bs - 0.02), sim: ts, best, bs };
 }
 

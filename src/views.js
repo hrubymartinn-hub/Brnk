@@ -1,7 +1,9 @@
 // ===== Obrazovky =====
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
 let V = null;                 // aktuální obrazovka {frame, destroy}
-const F = { lvl: 0, o: 'all', can: false }; // filtry písní
+const F = { lvl: 0, o: 'all', can: false, vid: false }; // filtry písní
+const BUILD = '2026-12-02c';
+const vidOf = s => { if (s.custom) return s.yt || ''; const m = S.songs[s.id]; return m && m.yt != null ? m.yt : (s.yt || ''); };
 
 // ---- písně: sjednocení vestavěných a vlastních ----
 function allSongs() { return SONGS.map(s => ({ ...s, builtin: true })).concat(S.custom.map(c => ({ ...c, custom: true }))); }
@@ -31,7 +33,7 @@ function recommend(n = 3, jitter = 0) { const lv = curLevel(); return allSongs()
 const stars = n => `<span class="stars" aria-label="${n || 0} z 3">${[1, 2, 3].map(i => `<i class="${i <= (n || 0) ? 'on' : ''}">★</i>`).join('')}</span>`;
 function songCard(s, big) {
   const lv = songLevel(s), m = S.songs[s.id] || {}, chs = songChords(s), nw = chs.filter(c => !knows(c));
-  return `<a class="scard ${big ? 'big' : ''}" href="#pisen-${esc(s.id)}"><div class="sc-top"><span class="flag ${s.o}">${s.o === 'cz' ? 'CZ' : 'INT'}</span><span class="lv l${lv}">Úr. ${lv}</span>${stars(m.stars)}</div>
+  return `<a class="scard ${big ? 'big' : ''}" href="#pisen-${esc(s.id)}"><div class="sc-top"><span class="flag ${s.o}">${s.o === 'cz' ? 'CZ' : 'INT'}</span><span class="lv l${lv}">Úr. ${lv}</span>${vidOf(s) ? `<span class="vb">${ico('play')} video</span>` : ''}${stars(m.stars)}</div>
   <b class="sc-t">${esc(s.t)}</b><span class="sc-a">${esc(s.a || '')}${s.custom ? ' · vlastní' : ''}</span>
   <div class="sc-ch">${chs.slice(0, 8).map(c => chip(c)).join('')}</div>
   <span class="sc-m">${esc((PAT[s.p] || PAT.folk).n)}${songCapo(s) ? ' · kapo ' + songCapo(s) : ''}${nw.length ? ' · nové: ' + nw.map(cn).join(', ') : ' · hratelná teď'}</span></a>`;
@@ -117,8 +119,8 @@ function viewLesson(main, id) {
   return { frame: (t, dt) => cur && cur.frame && cur.frame(t, dt), destroy: () => { cur && cur.destroy && cur.destroy(); keepAwake(false); } };
 }
 
-const micNote = () => AE.st.on ? '' : `<p class="mnote">${ico('mic')} Pro kontrolu zapni mikrofon – <button class="lnk" data-mic>zapnout</button></p>`;
-function bindMic(el) { el.addEventListener('click', async e => { if (e.target.closest('[data-mic]')) { await needMic(); $$('.mnote', el).forEach(x => x.remove()); } }); }
+const micNote = () => AE.st.on ? '' : `<p class="mnote">${ico('mic')} Pro kontrolu zapni mikrofon – <button class="lnk" data-mic>zapnout</button> · <button class="lnk" data-michelp>nejde to?</button></p>`;
+function bindMic(el) { el.addEventListener('click', async e => { if (e.target.closest('[data-michelp]')) { micHelp(); return; } if (e.target.closest('[data-mic]')) { await needMic(); $$('.mnote', el).forEach(x => x.remove()); } }); }
 
 function renderStep(el, st, L) {
   const head = (h, b) => `<div class="sh"><h3>${esc(h || '')}</h3>${b ? `<p>${b}</p>` : ''}</div>`;
@@ -246,13 +248,13 @@ function changesBlock(el, st) {
 function viewSongs(main) {
   const draw = () => {
     const recs = recommend(3), lv = curLevel();
-    let list = allSongs().filter(s => (!F.lvl || songLevel(s) === F.lvl) && (F.o === 'all' || s.o === F.o) && (!F.can || songChords(s).every(knows)));
+    let list = allSongs().filter(s => (!F.lvl || songLevel(s) === F.lvl) && (F.o === 'all' || s.o === F.o) && (!F.can || songChords(s).every(knows)) && (!F.vid || vidOf(s)));
     list.sort((a, b) => songLevel(a) - songLevel(b) || a.t.localeCompare(b.t, 'cs'));
     main.innerHTML = `<div class="page"><header class="vh row2"><div><h1>Písně</h1><p>České i zahraniční, od dvou akordů po barré. Tvoje úroveň: <b>${lv} · ${LVLN[lv]}</b>, umíš ${S.known.length} akordů.</p></div><button class="btn" data-a="add">${ico('plus')} Přidat vlastní</button></header>
     <section class="rec"><div class="rec-h"><h2>Doporučeno pro tebe</h2><button class="btn pri" data-a="pick">Vyber za mě</button></div><div class="sgrid">${recs.map(s => songCard(s, true)).join('')}</div></section>
     <div class="filters"><div class="seg">${[0, 1, 2, 3, 4, 5].map(l => `<button data-l="${l}" class="${F.lvl === l ? 'on' : ''}">${l ? 'Úr. ' + l : 'Vše'}</button>`).join('')}</div>
     <div class="seg">${[['all', 'Vše'], ['cz', 'České'], ['int', 'Zahraniční']].map(([k, t]) => `<button data-o="${k}" class="${F.o === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <label class="tg"><input type="checkbox" data-a="can" ${F.can ? 'checked' : ''}> Jen co už umím</label></div>
+    <label class="tg"><input type="checkbox" data-a="can" ${F.can ? 'checked' : ''}> Jen co už umím</label><label class="tg"><input type="checkbox" data-a="vid" ${F.vid ? 'checked' : ''}> Jen s videem</label></div>
     <div class="sgrid">${list.map(s => songCard(s)).join('') || '<p class="empty">Žádná písnička neodpovídá filtrům. Zkus jinou úroveň nebo vypni „Jen co už umím“.</p>'}</div>
     <p class="fine">Vestavěné písně obsahují zjednodušený akordový průběh bez textu. Text s akordy si k písni vložíš ze zpěvníku.</p></div>`;
   };
@@ -264,7 +266,7 @@ function viewSongs(main) {
     else if (b.dataset.a === 'pick') { const s = recommend(1, 8)[0]; if (s) location.hash = '#pisen-' + s.id; }
     else if (b.dataset.a === 'add') importSheet();
   };
-  const ch = e => { if (e.target.dataset.a === 'can') { F.can = e.target.checked; draw(); } };
+  const ch = e => { if (e.target.dataset.a === 'can') { F.can = e.target.checked; draw(); } if (e.target.dataset.a === 'vid') { F.vid = e.target.checked; draw(); } };
   main.addEventListener('click', on); main.addEventListener('change', ch);
   return { destroy: () => { main.removeEventListener('click', on); main.removeEventListener('change', ch); } };
 }
@@ -313,10 +315,16 @@ class VSeq {
     return { bar, slot: ((k % sp) + sp) % sp, frac: s - k, k, kk: k, s };
   }
 }
-const HOWTO = `<details class="howto"><summary>Jak ťukat, aby to sedělo</summary><ol>
+const HOWTO = `<details class="howto"><summary>Jak poznat, že začíná nový akord</summary><ul>
+<li><b>Skoro vždy na „jedna“.</b> Akordy se mění na začátku taktu. Počítej si s bicími nebo s brnkáním „1, 2, 3, 4“ – změna přijde na další jedničku.</li>
+<li><b>Hlídej basu.</b> Nejhlubší tón (basa, spodní struna) skočí na jiný – je to nejspolehlivější znamení.</li>
+<li><b>Hudba změní barvu.</b> Zní to najednou „jinak“ – světleji, smutněji, napjatěji. U písní s textem to bývá na začátku řádku nebo na důrazné slabice.</li>
+<li><b>Appka ti pomáhá:</b> vlevo vidíš, který akord přijde, „Jak zní“ ti ho zahraje a po dvou ťuknutích odpočítává doby do další změny – tlačítko se rozsvítí, když je čas.</li>
+<li><b>Nejde to?</b> Použij „Rychle do rytmu“ – stačí ťukat doby a akordy rozloží appka.</li>
+</ul></details><details class="howto"><summary>Jak ťukat, aby to sedělo</summary><ol>
 <li><b>Zpomal video na 75 %.</b> Časy se uloží správně i tak. Když koukáš přes AirPlay na TV, udělej si předtím <b>Kalibraci</b> v Nastavení – appka zpoždění televize odečte.</li>
-<li><b>Ťukni na začátek každého akordu</b> – na „jedna“ taktu, kde se akord mění. Nečekej, až změnu uslyšíš, to už je pozdě. Počítej si doby „1, 2, 3, 4“ a ťukni s jedničkou, jako když tleskáš do rytmu.</li>
-<li><b>Víš, co přijde:</b> vlevo svítí akord, na který máš ťuknout. Předehru, která v seznamu není, nech projít.</li>
+<li><b>Ťukej s jedničkou, ne po ní.</b> Nečekej, až změnu uslyšíš – to už je pozdě. Ťukni ve chvíli, kdy by sis tleskl na „jedna“.</li>
+<li><b>Předehru nech projít.</b> Ťukat začni na prvním akordu ze seznamu dole.</li>
 <li><b>Spletl ses?</b> „Zpět“ smaže poslední ťuk a vrátí video o kousek. Akord, který v nahrávce není, přeskoč.</li>
 <li><b>Doladění:</b> když akordy celou dobu skáčou brzo nebo pozdě, srovnej je posuvníkem Posun. Když nesedí jen kus, ťukni dole na takt, odkud začít, a dej „Ťukat od vybraného“.</li>
 </ol><p class="hint"><b>Rychle do rytmu:</b> ťukni 8× na doby od prvního akordu – appka změří tempo a rozloží akordy sama. Sedí jen u nahrávek se stálým tempem, kde průběh v appce odpovídá nahrávce. U 6/8 ťukej dvakrát za takt.</p></details>`;
@@ -332,7 +340,7 @@ function viewPlayer(main, id) {
   let yt = null, ytReady = false, vstate = 'idle', recMode = 'tap', recTimes = [], recIdx = 0, beats = [], startIdx = 0, vseq = null, rate = 1;
   const vclk = { raw: -1, v: 0, at: 0, est: 0 };
   const capo = () => songCapo(song);
-  const ytVid = () => (song.custom ? (S.custom.find(x => x.id === song.id) || {}).yt : meta.yt);
+  const ytVid = () => (song.custom ? (S.custom.find(x => x.id === song.id) || {}).yt : (meta.yt != null ? meta.yt : song.yt));
   const syncKey = () => (useSheet && sheetOf(song) ? 'sheet' : 'chart');
   const getSync = () => { const s = meta.sync && meta.sync[syncKey()]; return s && s.n === ev.length && s.yt === ytVid() ? s : null; };
   const pat = () => PAT[song.p] || PAT.folk;
@@ -390,7 +398,7 @@ function viewPlayer(main, id) {
     if (vstate === 'rec') {
       const nx = ev[recIdx];
       ctl = recMode === 'tap'
-        ? `<button class="tapbtn" data-v="tap"><b>ŤUK</b><span>${nx ? 'teď začíná <em>' + esc(cn(nx.c)) + '</em>' : 'hotovo'}</span></button><p class="hint" id="tapinfo">${recIdx} / ${ev.length} akordů · na klávesnici mezerník</p><div class="row"><button class="btn" data-v="undo">Zpět</button><button class="btn" data-v="skip">Přeskočit akord</button><button class="btn pri" data-v="done">Hotovo</button></div>`
+        ? `<button class="tapbtn" data-v="tap"><b>ŤUK</b><span>${nx ? 'teď začíná <em>' + esc(cn(nx.c)) + '</em>' : 'hotovo'}</span><span class="cd" id="cd"></span></button><p class="hint" id="tapinfo">${recIdx} / ${ev.length} akordů · na klávesnici mezerník${recIdx < 2 ? ' · po 2 ťuknutích začnu odpočítávat doby' : ''}</p><div class="row"><button class="btn" data-v="undo">Zpět</button><button class="btn" data-v="skip">Přeskočit akord</button><button class="btn" data-v="hearnext">${ico('ear')} Jak zní</button><button class="btn pri" data-v="done">Hotovo</button></div>`
         : `<button class="tapbtn" data-v="tap"><b>ŤUK</b><span>do rytmu <em>${beats.length} / 8</em></span></button><p class="hint">Začni přesně na první době akordu ${esc(cn(ev[0].c))} a ťukej na každou dobu.</p><div class="row"><button class="btn" data-v="cancel">Zrušit</button></div>`;
       ctl += speedHTML();
     } else if (vstate === 'play') {
@@ -410,7 +418,7 @@ function viewPlayer(main, id) {
     try { await loadYT(); } catch (e) { toast('YouTube přehrávač se nenačetl. V náhledu v Claude video nejde – otevři appku na webu.'); return false; }
     if (!yt) {
       const box = $('#ytbox', main); box.innerHTML = '<div></div>';
-      yt = new YT.Player(box.firstChild, { host: 'https://www.youtube-nocookie.com', videoId: vid, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; try { yt.setPlaybackRate(rate); } catch (e) {} placeYT(); } } });
+      yt = new YT.Player(box.firstChild, { host: 'https://www.youtube-nocookie.com', videoId: vid, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: () => { ytReady = true; try { yt.setPlaybackRate(rate); } catch (e) {} placeYT(); }, onError: e => { if ([100, 101, 150].includes(e.data)) toast('Tohle video nejde přehrát mimo YouTube – vlož jiné (Najít na YouTube).'); } } });
     }
     for (let i = 0; i < 80 && !ytReady; i++) await new Promise(r => setTimeout(r, 100));
     return ytReady;
@@ -435,6 +443,25 @@ function viewPlayer(main, id) {
     vclk.est = est; return est;
   }
   function setLab(s) { $('#plab', main).textContent = s; }
+  let pred = null;
+  const tapLat = () => (S.set.lat || 0) / 1000 + 0.03;
+  function predictNext() {
+    pred = null;
+    if (recMode !== 'tap' || recIdx >= ev.length) return;
+    const pts = []; for (let i = recIdx - 1; i >= 0 && pts.length < 4; i--) if (recTimes[i] != null) pts.push({ u: ev[i].bi + ev[i].ci / ev[i].len, t: recTimes[i] });
+    if (pts.length < 2) return;
+    const sp = []; for (let k = 0; k < pts.length - 1; k++) { const du = pts[k].u - pts[k + 1].u, dt = pts[k].t - pts[k + 1].t; if (du > 0 && dt > 0) sp.push(dt / du); }
+    if (!sp.length) return; sp.sort((a, b) => a - b);
+    const spu = sp[Math.floor(sp.length / 2)], e = ev[recIdx], uN = e.bi + e.ci / e.len, L = pts[0], beats = pat().beats;
+    pred = { t0: L.t, texp: L.t + (uN - L.u) * spu, n: Math.max(1, Math.round((uN - L.u) * beats)), bd: spu / beats };
+  }
+  function drawCountdown() {
+    const cd = $('#cd', main), b = $('.tapbtn', main); if (!cd || !b) return;
+    if (!pred) { cd.innerHTML = ''; b.classList.remove('now'); return; }
+    const vt = vNow() - tapLat(), passed = Math.max(0, Math.floor((vt - pred.t0) / pred.bd + 0.02)), left = pred.n - passed;
+    cd.innerHTML = pred.n <= 16 ? Array.from({ length: pred.n }, (_, i) => `<i class="${i < passed ? 'on' : ''} ${i === pred.n - 1 ? 'last' : ''}"></i>`).join('') : `za ${Math.max(0, left)} dob`;
+    b.classList.toggle('now', Math.abs(vt - pred.texp) < pred.bd * 0.5);
+  }
   async function vAct(v) {
     if (v === 'rec' || v === 'beat') {
       if (!(await ensureYT())) return;
@@ -447,13 +474,14 @@ function viewPlayer(main, id) {
       vstate = 'rec'; yt.setPlaybackRate(rate);
       const back = recIdx > 0 ? recTimes[recIdx - 1] : null;
       yt.seekTo(back != null ? Math.max(0, back - 1.5) : 0, true); yt.playVideo();
-      setCur(recIdx); setLab(recMode === 'tap' ? 'Ťukni na' : 'Ťukej do rytmu'); keepAwake(true); renderVid(); return;
+      setCur(recIdx); predictNext(); setLab(recMode === 'tap' ? 'Ťukni na' : 'Ťukej do rytmu'); keepAwake(true); renderVid(); return;
     }
     if (v === 'undo') {
-      if (recIdx > (recMode === 'tap' ? 0 : 0)) { recIdx--; const was = recTimes[recIdx]; recTimes[recIdx] = null; if (was != null) yt.seekTo(Math.max(0, was - 2.5), true); vclk.est = 0; setCur(recIdx); renderVid(); }
+      if (recIdx > 0) { recIdx--; const was = recTimes[recIdx]; recTimes[recIdx] = null; if (was != null) yt.seekTo(Math.max(0, was - 2.5), true); vclk.est = 0; setCur(recIdx); predictNext(); renderVid(); }
       return;
     }
-    if (v === 'skip') { recTimes[recIdx] = null; recIdx++; if (recIdx >= ev.length) { finishRec(); return; } setCur(recIdx); renderVid(); return; }
+    if (v === 'skip') { recTimes[recIdx] = null; recIdx++; if (recIdx >= ev.length) { finishRec(); return; } setCur(recIdx); predictNext(); renderVid(); return; }
+    if (v === 'hearnext') { const e = ev[recIdx]; if (e) { await AE.ensure(); AE.strum(T.voicing(e.c), 'D', AE.now() + 0.02, 0.03, capo()); gv.strumNow(); } return; }
     if (v === 'done') { finishRec(); return; }
     if (v === 'cancel') { vstate = 'idle'; yt.pauseVideo(); setLab(''); keepAwake(false); renderVid(); return; }
     if (v === 'play') { playSync(); return; }
@@ -476,7 +504,8 @@ function viewPlayer(main, id) {
     }
     recTimes[recIdx] = t; recIdx++;
     if (recIdx >= ev.length) { finishRec(); return; }
-    setCur(recIdx);
+    setCur(recIdx); predictNext();
+    const hi = $('#tapinfo', main); if (hi && recIdx === 2) hi.textContent = `${recIdx} / ${ev.length} akordů`;
     const em = $('.tapbtn em', main); if (em) em.textContent = cn(ev[recIdx].c);
     const ti = $('#tapinfo', main); if (ti) ti.textContent = `${recIdx} / ${ev.length} akordů · na klávesnici mezerník`;
   }
@@ -567,7 +596,7 @@ function viewPlayer(main, id) {
     if (a === 'go') go();
     if (a === 'paste') importSheet(song);
     if (a === 'yt') { const y = ytId($('#ytin', main).value.trim()); if (!y) { toast('Tohle nevypadá jako odkaz na YouTube'); return; } killYT(); if (song.custom) { const c = S.custom.find(x => x.id === song.id); c.yt = y; } else meta.yt = y; save(); renderVid(); }
-    if (a === 'yt-rm') { stopVideo(true); killYT(); if (song.custom) { const c = S.custom.find(x => x.id === song.id); delete c.yt; } else delete meta.yt; delete meta.sync; save(); renderVid(); }
+    if (a === 'yt-rm') { stopVideo(true); killYT(); if (song.custom) { const c = S.custom.find(x => x.id === song.id); delete c.yt; } else meta.yt = ''; delete meta.sync; save(); renderVid(); }
     if (a === 'pc' && mode === 'wait' && running && !AE.st.on) waitNext();
   });
   main.addEventListener('input', e => {
@@ -603,7 +632,7 @@ function viewPlayer(main, id) {
         return;
       }
       gv.draw(t);
-      if (vstate === 'rec') { vNow(); return; }
+      if (vstate === 'rec') { vNow(); drawCountdown(); return; }
       if (mode === 'tempo' && seq && seq.playing) {
         lane.frame(t);
         const p = seq.pos(t);
@@ -730,6 +759,63 @@ function openSheet(html, bind) {
 }
 function closeSheet() { const sh = $('#sheet'); sh.classList.remove('on'); sh.hidden = true; sh.innerHTML = ''; }
 
+function micHelp() {
+  openSheet(`<h2>Jak povolit mikrofon</h2><ol class="steps">
+  <li>Ťukni v appce na <b>Mikrofon</b>. Safari se zeptá na přístup – dej <b>Povolit</b>.</li>
+  <li>Nezeptá se, nebo jsi dal Zakázat? V Safari ťukni na <b>Aa</b> vlevo v adresním řádku → <b>Nastavení pro webový server</b> → <b>Mikrofon</b> → <b>Povolit</b>. Pak stránku obnov.</li>
+  <li>Pořád nic? V <b>Nastavení iPhonu → Safari → Mikrofon</b> zvol Zeptat se nebo Povolit.</li>
+  <li>Spouštíš appku z plochy? Povolení se tam vyžádá zvlášť – při prvním ťuknutí na Mikrofon dej Povolit.</li></ol>
+  <p class="hint">Kytaru appka slyší nejlíp, když telefon leží 30–80 cm od ozvučného otvoru a nic jiného v místnosti nehraje.</p>`);
+}
+async function diagnostics() {
+  const pool = ['G','C','D','Emi','Ami','E','A','Dmi','F','E7','A7','D7','G7','H7','D6/9'];
+  openSheet(`<h2>Diagnostika poslechu</h2><p class="hint">Nahraje 8 sekund toho, co slyší mikrofon, a zapíše, co appka poznala. Oba soubory mi pak pošli do chatu – podle nich doladím rozpoznávání pro tvou kytaru a místnost.</p>
+  <div class="row"><span class="lbl">Co zahraješ:</span><select class="inp sel" id="dg-t">${pool.map(c => `<option value="${esc(c)}">Akord ${esc(cn(c))}</option>`).join('')}<option value="_str">Prázdné struny 6 → 1</option><option value="_rhy">Údery dolů na metronom</option></select></div>
+  <div class="dgm"><span>Hlasitost <i class="vu"><b id="dg-l"></b></i></span><span>Tón <b id="dg-p">–</b></span><span>Akord <b id="dg-c">–</b></span><span>Údery <b id="dg-o">0</b></span></div>
+  <div class="row"><button class="btn pri" id="dg-go">${ico('mic')} Nahrát 8 s</button><span class="hint" id="dg-s">Zahraj, až uvidíš odpočet.</span></div><div id="dg-out"></div>`, el => {
+    let live = null;
+    const tick = () => { const st = AE.st; $('#dg-l', el) && ($('#dg-l', el).style.width = Math.min(100, st.rms * 1800) + '%'); if (st.pitch && st.pitch.conf > 0.8) $('#dg-p', el).textContent = T.pcName(Math.round(st.pitch.midi), S.set.nota) + (Math.round(st.pitch.midi / 12) - 1) + ' ' + ((st.pitch.midi - Math.round(st.pitch.midi)) * 100 >= 0 ? '+' : '') + Math.round((st.pitch.midi - Math.round(st.pitch.midi)) * 100) + ' c'; const tg = $('#dg-t', el).value; if (!tg.startsWith('_')) { const j = judgeChord(tg, [], 0, THR()); if (!j.quiet) $('#dg-c', el).textContent = `${cn(j.best)} (${Math.round(j.bs * 100)} %)`; } };
+    live = setInterval(tick, 80);
+    const obs = new MutationObserver(() => { if (!document.body.contains(el)) { clearInterval(live); obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
+    $('#dg-go', el).onclick = async () => {
+      if (!(await needMic())) return;
+      const target = $('#dg-t', el).value, go = $('#dg-go', el), st = $('#dg-s', el); go.disabled = true;
+      for (let k = 3; k > 0; k--) { st.textContent = `Za ${k}…`; await new Promise(r => setTimeout(r, 700)); }
+      let rec = null, chunks = [], mime = '';
+      try { if (window.MediaRecorder && AE.stream) { mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', ''].find(m => !m || MediaRecorder.isTypeSupported(m)); rec = new MediaRecorder(AE.stream, mime ? { mimeType: mime } : undefined); rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(); } } catch (e) { rec = null; }
+      let seq = null; if (target === '_rhy') { seq = new Seq({ bpm: 80, pat: PAT.down4, bars: [['Emi']], loop: true, gtr: false, click: true, countIn: false }); await seq.start(); }
+      const log = [], t0 = AE.now(), on0 = AE.st.onsetN, offs = []; let lastOn = on0;
+      st.textContent = 'Hraj…';
+      await new Promise(res => { const h = setInterval(() => {
+        const t = AE.now() - t0, s2 = AE.st, row = { t: +t.toFixed(2), rms: +s2.rms.toFixed(4) };
+        if (s2.pitch) { row.m = +s2.pitch.midi.toFixed(2); row.cf = +s2.pitch.conf.toFixed(2); }
+        if (!target.startsWith('_')) { const j = judgeChord(target, [], 0, THR()); if (!j.quiet) { row.best = j.best; row.bs = +j.bs.toFixed(3); row.ts = +j.sim.toFixed(3); row.ok = j.ok ? 1 : 0; } }
+        if (s2.onsetN !== lastOn) { lastOn = s2.onsetN; row.on = 1; if (seq) { const k = Math.round((s2.onset - seq.t0) / seq.sd); offs.push(Math.round((s2.onset - (seq.t0 + k * seq.sd)) * 1000)); } }
+        log.push(row); st.textContent = `Hraj… ${Math.max(0, 8 - t).toFixed(0)} s`;
+        if (t >= 8) { clearInterval(h); res(); } }, 50); });
+      if (seq) seq.stop();
+      const blob = rec ? await new Promise(r => { rec.onstop = () => r(new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' })); rec.stop(); }) : null;
+      const snd = log.filter(r => r.rms > AE.P.gate * 0.6), jd = log.filter(r => r.best);
+      const cnt = {}; jd.forEach(r => cnt[r.best] = (cnt[r.best] || 0) + 1);
+      const pc = {}; log.filter(r => r.m && r.cf > 0.8).forEach(r => { const n = T.pcName(Math.round(r.m), 'cz') + (Math.round(r.m / 12) - 1); pc[n] = (pc[n] || 0) + 1; });
+      const rep = { app: 'Brnk', build: BUILD, when: new Date().toISOString(), ua: navigator.userAgent, sr: AE.ctx && AE.ctx.sampleRate, set: { sens: S.set.sens, lat: S.set.lat, gate: AE.P.gate, thr: THR() }, target,
+        frames: log.length, sound: snd.length, rmsMax: Math.max(0, ...log.map(r => r.rms)), onsets: AE.st.onsetN - on0,
+        chord: jd.length ? { judged: jd.length, ok: jd.filter(r => r.ok).length, avgTarget: +(jd.reduce((a, r) => a + r.ts, 0) / jd.length).toFixed(3), best: Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 4) } : null,
+        notes: Object.entries(pc).sort((a, b) => b[1] - a[1]).slice(0, 8), timingMs: offs, log };
+      const txt = JSON.stringify(rep);
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'), nm = `brnk-${target.replace(/[^\w]/g, '') || 'test'}-${stamp}`;
+      const files = [new File([txt], nm + '.json', { type: 'application/json' })];
+      if (blob) files.push(new File([blob], nm + (/mp4/.test(blob.type) ? '.m4a' : '.webm'), { type: blob.type }));
+      const summ = rep.chord ? `${cn(target)}: čistě ${rep.chord.ok} z ${rep.chord.judged} měření, slyšel jsem hlavně ${rep.chord.best.map(([c, n]) => cn(c) + ' (' + n + ')').join(', ')}` : target === '_rhy' ? `Úderů: ${rep.onsets}, odchylky od metronomu: ${offs.slice(0, 12).join(', ')} ms` : `Tóny: ${rep.notes.map(([n, c]) => n + ' (' + c + ')').join(', ') || 'nic'}`;
+      const canShare = navigator.canShare && navigator.canShare({ files });
+      $('#dg-out', el).innerHTML = `<p><b>Výsledek:</b> ${esc(summ)}</p><div class="row">${canShare ? '<button class="btn pri" id="dg-sh">Sdílet / uložit soubory</button>' : ''}${files.map((f, i) => `<a class="btn" id="dg-f${i}" download="${esc(f.name)}">Stáhnout ${f.name.endsWith('.json') ? 'záznam' : 'nahrávku'}</a>`).join('')}<button class="btn" id="dg-cp">Kopírovat záznam</button></div><p class="hint">Soubory pak přilož do chatu s Claude (+ → Soubor). Klidně udělej víc nahrávek – třeba akord, který appka nepozná, a ten, který pozná.</p>`;
+      files.forEach((f, i) => { $('#dg-f' + i, el).href = URL.createObjectURL(f); });
+      if (canShare) $('#dg-sh', el).onclick = () => navigator.share({ files, title: 'Brnk diagnostika' }).catch(() => {});
+      $('#dg-cp', el).onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Záznam zkopírován – vlož ho do chatu')).catch(() => toast('Kopírování se nepovedlo'));
+      st.textContent = 'Hotovo.'; go.disabled = false; go.innerHTML = `${ico('mic')} Nahrát znovu`;
+    };
+  });
+}
 function settings() {
   const s = S.set;
   openSheet(`<h2>Nastavení</h2>
@@ -740,6 +826,7 @@ function settings() {
   <div class="set"><span>Hlasitost</span><input type="range" min="0" max="100" value="${Math.round(s.vol * 100)}" data-r="vol"></div>
   <div class="set"><span>Metronom</span><input type="range" min="0" max="100" value="${Math.round(s.click * 100)}" data-r="click"></div>
   <div class="set"><span>Zpoždění TV (AirPlay): <b id="latv">${s.lat} ms</b></span><div class="row"><button class="btn" id="cal">Kalibrovat</button><button class="btn" id="cal0">Vynulovat</button></div><p class="hint" id="calm">Kalibrace: zapni mikrofon, pak 8× brnkni přesně s kliknutím metronomu.</p></div>
+  <div class="set"><span>Mikrofon a ladění poslechu</span><div class="row"><button class="btn" id="mhelp">Jak povolit mikrofon</button><button class="btn" id="diag">Diagnostika poslechu</button></div><p class="hint">Diagnostika nahraje vzorek tvé kytary – pošli ho do chatu a doladím rozpoznávání.</p></div>
   <div class="set"><span>Úroveň a akordy</span><div class="row"><button class="btn" id="onb">Změnit, kde začínám</button><button class="btn" id="rst">Smazat postup</button></div></div>
   <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku, otevři Ovládací centrum → Zrcadlení obrazovky → Apple TV / AirPlay televize. Tip: přidej si appku na plochu (Sdílet → Přidat na plochu), zmizí lišta prohlížeče.</p></div>`, el => {
     el.addEventListener('click', async e => {
@@ -748,6 +835,8 @@ function settings() {
       if (e.target.id === 'cal0') { s.lat = 0; save(); applySettings(); $('#latv', el).textContent = '0 ms'; }
       if (e.target.id === 'cal') calibrate(el);
       if (e.target.id === 'onb') { closeSheet(); onboard(); }
+      if (e.target.closest('#mhelp')) { closeSheet(); micHelp(); }
+      if (e.target.closest('#diag')) { closeSheet(); diagnostics(); }
       if (e.target.id === 'rst') { if (e.target.dataset.sure) { S.les = {}; S.songs = {}; S.known = []; save(); closeSheet(); route(); toast('Postup smazán'); } else { e.target.dataset.sure = 1; e.target.textContent = 'Opravdu smazat?'; } }
     });
     el.addEventListener('input', e => { const r = e.target.dataset.r; if (r) { s[r] = +e.target.value / 100; save(); applySettings(); } });

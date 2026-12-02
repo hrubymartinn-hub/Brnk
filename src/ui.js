@@ -359,7 +359,8 @@ async function setMic(on) {
     try { await AE.micOn(); applySettings(); toast('Mikrofon zapnutý – appka poslouchá'); }
     catch (e) {
       let framed = false; try { framed = window.top !== window.self; } catch (x) { framed = true; }
-      const msg = framed ? 'V náhledu uvnitř Claude mikrofon nejde – otevři plnou verzi appky.' : !window.isSecureContext ? 'Mikrofon funguje jen přes https.' : e && e.name === 'NotAllowedError' ? 'Přístup k mikrofonu je zamítnutý – povol ho v nastavení prohlížeče.' : 'Mikrofon se nepodařilo zapnout.';
+      if (!framed && e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { micHelp(); return false; }
+      const msg = framed ? 'V náhledu uvnitř Claude mikrofon nejde – otevři plnou verzi appky.' : !window.isSecureContext ? 'Mikrofon funguje jen přes https.' : 'Mikrofon se nepodařilo zapnout.';
       toast(msg); return false;
     }
   } else AE.micOff();
