@@ -426,3 +426,31 @@ b.f1{color:var(--f1)}b.f2{color:var(--f2)}b.f3{color:var(--f3)}b.f4{color:var(--
   .tins{font-size:14px}
 }
 
+.inst-pick{display:flex;margin:4px 0 6px}.inst-pick button{flex:1;font-size:16px;min-height:46px}
+/* přepínače se nikdy nemačkají přes sebe – raději se posouvají do strany */
+.seg>button{flex-shrink:0}
+@media (orientation:landscape) and (max-height:500px){
+  .info{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;gap:4px 18px}.info .sh{grid-column:1/-1}.ib-body{font-size:15px}
+  .stage .sh p{font-size:14px;margin:2px 0 4px}
+  /* trenažér akordu: vlevo diagram + rada, vpravo hmatník, tlačítka a stav */
+  .ct{grid-template-columns:minmax(110px,170px) minmax(0,1fr);grid-template-areas:"l g" "c a" "c s";align-items:start}
+  .ct-r{display:contents}.ct-l{grid-area:l}.ct .gvw{grid-area:g}.ct .vcap{grid-area:c;margin:0}.ct .ct-act{grid-area:a}.ct .ct-st{grid-area:s;margin:0}
+  .ct-act{display:flex;flex-wrap:wrap;gap:6px}.ct .ct-st{padding:8px 12px;font-size:14px}
+  .stepbox .ct .gvw{max-height:calc(100dvh - 250px)}
+  /* přechody a rytmus: menší hmatník, ovládání vedle */
+  .stepbox .chg .gvw{max-height:calc(100dvh - 255px);min-height:100px}.chg{grid-template-columns:minmax(110px,160px) minmax(0,1fr);gap:10px}.chg-c .big-ch{font-size:34px}.chg-c .dg{max-width:80px}
+  .sb{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:6px 14px;align-items:center}
+  .sb>.gvw{grid-row:1/span 4;max-height:calc(100dvh - 200px)!important}.sb>*:not(.gvw){grid-column:2;min-width:0}.sb .lane{margin-top:0}
+  .stepbox .tgd-h svg{max-height:calc(100dvh - 210px)}
+  .tgd-r .btn{white-space:nowrap}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .sb>.gvw{align-self:start}.sb .ctl{gap:4px 10px;margin-top:4px}.sb .ctl .tg,.sb .ctl .rng{font-size:13px;min-height:30px}.sb .ct-st{font-size:13px;padding:6px 10px;margin:0}
+  .chg-c{display:grid;grid-template-columns:auto 64px;align-items:center;gap:2px 8px;padding:6px 8px}.chg-c .nxt{grid-column:1/-1;font-size:13px}.chg-c .dg{max-width:64px}
+  .stepbox>.ctl{margin-top:4px}.stepbox>.ct-st{padding:6px 10px;font-size:14px;margin-top:4px}
+  .ct{grid-template-areas:"l g" "l a" "c s"}.ct-l{padding:8px}.ct-l .tip{display:none}.ct-name{font-size:30px}.ct-l .dg{max-width:84px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .ct-act [data-a="chk"]{order:-1}
+  .stepbox .chg .gvw{max-height:calc(100dvh - 270px)}
+}

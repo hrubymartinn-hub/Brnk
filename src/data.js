@@ -23,6 +23,12 @@ const SONGS = [
   { id: 'pavlinka', t: 'Pavlínka', a: 'Jan Nedvěd', o: 'cz', bpm: 92, p: 'folk',
     sec: [['Sloka', ['Ami','Ami','Ami','E7','E7','E7','E7','Ami']]], form: [0,0,0,0],
     tip: 'Ideální první česká písnička – jen Ami a E7.' },
+  { id: 'skakal', t: 'Skákal pes', a: 'lidová', o: 'cz', bpm: 100, p: 'down4',
+    sec: [['Sloka', ['C','C','G7','C','C','C','G7','C']]], form: [0,0],
+    tip: 'Dětská klasika na dva akordy. Na ukulele jeden z prvních hmatů.' },
+  { id: 'holka', t: 'Holka modrooká', a: 'lidová', o: 'cz', bpm: 92, p: 'folk',
+    sec: [['Sloka', ['C','C','G7','C','C','C','G7','C']]], form: [0,0,0],
+    tip: 'Lidovka na C a G7 – přechod mezi nimi je základ doprovodu.' },
   // --- úroveň 2 ---
   { id: 'knockin', yt: 'rm9coqlk8fY', t: "Knockin' on Heaven's Door", a: 'Bob Dylan', o: 'int', bpm: 69, p: 'folk',
     sec: [['Sloka', ['G','D','Ami','Ami','G','D','C','C']], ['Refrén', ['G','D','Ami','Ami','G','D','C','C']]], form: [0,1,0,1],
@@ -101,7 +107,7 @@ const SONGS = [
     tip: 'Zmenšený akord Fisdim dává písni napětí. Zjednodušený průběh.' },
 ];
 
-const LESSONS = [
+const LESSONS_G = [
   { id: 'l1', lvl: 1, t: 'Kytara a ty', d: 'Držení, struny, první zvuk', steps: [
     { k: 'info', h: 'Jak držet kytaru', viz: 'strings', b: '<p>Seď rovně, kytara leží na <b>pravém stehně</b> a krk míří mírně nahoru. <b>Pravá ruka</b> brnká nad ozvučným otvorem, <b>levá</b> tvoří tóny a akordy na hmatníku.</p><p>Palec levé ruky opři zezadu o krk, zápěstí nech volné. Ostatní prsty přicházejí <b>zespodu</b> (od podlahy) a na struny dosedají <b>špičkami</b>. Nic nemačkej silou.</p><p>První akordy se hrají <b>úplně nahoře u hlavy kytary</b> (u kolíků) – políčka 1 až 3. Políčka se počítají od hlavy, ne od těla.</p>' },
     { k: 'info', h: 'Pohled shora', viz: 'strings', b: '<p>Kytaru v appce vidíš <b>tak, jak ji vidíš ty, když se podíváš dolů</b>: nejtlustší struna nahoře, hlava kytary vlevo, ozvučný otvor vpravo.</p><p>Struny se číslují od nejtenčí: <b>1. struna</b> je dole, <b>6. struna</b> nahoře. Názvy od tlusté: <b>E A D G H e</b> – tenká e se píše malým, aby se nepletla s tlustou E (zní o dvě oktávy výš). V cizině se H říká B.</p><p><b>Pozor na zrcadlo:</b> akordové diagramy v knížkách kreslí kytaru postavenou čelem k tobě (tlustá struna vlevo). Když je v hlavě otočíš, vyjdou ti prsty zrcadlově. Proto appka ukazuje hlavně tenhle pohled shora.</p><p class="hint">Pomůcka: Eva A Dan Grilujou Hermelín Ešusem.</p>' },
@@ -200,10 +206,92 @@ const LESSONS = [
   ] },
 ];
 
-const PRESETS = [
+// ---- lekce pro sopránové ukulele (G C E A) ----
+const HOLD_TIPS = '<ul><li><b>Kotva:</b> prst, který v obou akordech zůstává, nezvedej.</li><li><b>Tvar ve vzduchu:</b> přesuň prsty najednou, ne po jednom.</li><li><b>Poslední úder naprázdno:</b> na „4 a“ už můžeš pustit akord a přesouvat.</li></ul>';
+const LESSONS_U = [
+  { id: 'u1', lvl: 1, t: 'Ukulele a ty', d: 'Držení, struny, první zvuk', steps: [
+    { k: 'info', h: 'Jak držet ukulele', viz: 'strings', b: '<p>Ukulele drž <b>u hrudi</b>: tělo lehce přitiskni pravým předloktím, krk míří mírně nahoru doleva. <b>Pravá ruka</b> brnká nad místem, kde krk přechází v tělo, <b>levá</b> tvoří tóny a akordy.</p><p>Palec levé ruky je vzadu za krkem, ostatní prsty přicházejí <b>zespodu</b> (od podlahy) a na struny dosedají <b>špičkami</b>.</p><p>První akordy se hrají <b>úplně nahoře u hlavy</b> (u kolíků) – políčka 1 až 3. Políčka se počítají od hlavy, ne od těla.</p>' },
+    { k: 'info', h: 'Pohled shora', viz: 'strings', b: '<p>Ukulele v appce vidíš <b>tak, jak ho vidíš ty, když se podíváš dolů</b>: hlava vlevo, tělo vpravo. Struny shora dolů: <b>G C E A</b>.</p><p>Ukulele má jednu zvláštnost: horní struna <b>G je tenká a zní vysoko</b>, ne hluboko jako u kytary. Nejtlustší je druhá struna <b>C</b>.</p><p>Struny se číslují zespodu: <b>1. struna</b> je A dole, <b>4. struna</b> je G nahoře.</p><p><b>Pozor na zrcadlo:</b> akordové diagramy kreslí ukulele postavené čelem k tobě (G vlevo). Když je v hlavě otočíš, vyjdou ti prsty zrcadlově. Proto appka ukazuje hlavně tenhle pohled shora.</p><p class="hint">Pomůcka: „Good Coffee Every Afternoon“ = G C E A.</p>' },
+    { k: 'open', h: 'Brnkni prázdné struny', b: 'Zapni mikrofon a brnkni postupně každou strunu od horní G po spodní A. Levou rukou se strun nedotýkej.' },
+  ] },
+  { id: 'u2', lvl: 1, t: 'Ladění', d: 'G C E A', steps: [
+    { k: 'info', h: 'Jak ladit', b: '<p>Nylonové struny ukulele se rozlaďují hodně – hlavně nové, ty se ještě týden natahují. Ladíš kolíky na hlavě: <b>přitáhnutím tón zvýšíš, povolením snížíš</b>.</p><p>Brnkni strunu a sleduj ručičku. <b>Vlevo = nízko → přitáhni. Vpravo = vysoko → povol.</b> Zelená = hotovo.</p>' },
+    { k: 'tune', h: 'Nalaď všechny 4 struny', b: 'Postupuj od horní struny G. Ťuknutím na strunu si pustíš referenční tón.' },
+  ] },
+  { id: 'u3', lvl: 1, t: 'První tóny', d: 'Políčka, prsty a melodie', steps: [
+    { k: 'info', h: 'Prsty levé ruky', viz: 'fingers', b: '<p>Prsty mají čísla: <b class="f1">1 ukazováček</b>, <b class="f2">2 prostředníček</b>, <b class="f3">3 prsteníček</b>, <b class="f4">4 malíček</b>. Stejné barvy uvidíš všude v appce.</p><p>Strunu tiskni <b>konečkem prstu blízko kovového pražce</b>. Když drnčí, posuň prst blíž k pražci.</p>' },
+    { k: 'notes', h: 'Tóny na struně A', b: 'Prázdná A, 2. pražec prostředníčkem (H), 3. pražec prsteníčkem (C).', seq: [[3,0],[3,2],[3,3]] },
+    { k: 'notes', h: 'Tóny na struně E', b: 'Prázdná E, 1. pražec ukazováčkem (F), 3. pražec prsteníčkem (G).', seq: [[2,0],[2,1],[2,3]] },
+    { k: 'notes', h: 'Melodie: Óda na radost', b: 'Beethovenova melodie na strunách E a C. Appka počká na každý správný tón.', seq: [[2,0],[2,0],[2,1],[2,3],[2,3],[2,1],[2,0],[1,2],[1,0],[1,0],[1,2],[2,0],[2,0],[1,2],[1,2]] },
+  ] },
+  { id: 'u4', lvl: 1, t: 'První akordy', d: 'C a Ami – vždycky jeden prst', steps: [
+    { k: 'info', h: 'Jak číst akord', viz: 'diagram', b: '<p>Akord je víc tónů najednou. V diagramu stojí ukulele „na výšku“: svislé čáry jsou struny (zleva <b>G C E A</b>), vodorovné pražce. Barevné tečky jsou prsty.</p><p><b>○</b> = strunu hraj prázdnou. Na ukulele se skoro vždycky brnká přes všechny 4 struny.</p>' },
+    { k: 'chord', c: 'C' }, { k: 'chord', c: 'Ami' },
+    { k: 'changes', cs: ['C','Ami'], n: 8, h: 'Přechody C ↔ Ami', b: 'Střídej akordy. Appka počká, až nový akord zazní čistě. Prsty zvedej jen kousek nad struny.' },
+  ] },
+  { id: 'u5', lvl: 1, t: 'Kyvadlo pravé ruky', d: 'Rytmus, který drží písničku', steps: [
+    { k: 'info', h: 'Brnkání ukazováčkem', b: '<p>Na ukulele se brnká hlavně <b>ukazováčkem</b>: dolů nehtem, nahoru bříškem prstu. Ruka se hýbe <b>pořád nahoru a dolů</b> ve stejném tempu – na dobu dolů, mezi doby nahoru. Údery, které v rytmu nejsou, jdou naprázdno.</p><p>Sleduj trsátko v obrázku: plné = hraješ, průsvitné = naprázdno.</p>' },
+    { k: 'strum', p: 'down4', c: ['C'], bpm: 70, n: 4, h: 'Jen dolů', b: 'Čtyři údery dolů na takt. Ruka se mezi nimi vrací nahoru naprázdno.' },
+    { k: 'strum', p: 'du8', c: ['C','C','Ami','Ami'], bpm: 70, n: 4, h: 'Dolů – nahoru', b: 'Teď zahraj i cestu nahoru – přes všechny 4 struny.' },
+    { k: 'strum', p: 'folk', c: ['C','C','Ami','Ami'], bpm: 80, n: 8, h: 'Folkový rytmus ↓ ↓↑ ↑↓↑', b: 'Nejčastější rytmus na ukulele. Počítej: „1 – 2 a – a 4 a“.' },
+  ] },
+  { id: 'u6', lvl: 1, t: 'F a G7', d: 'Čtyři akordy, první písničky', steps: [
+    { k: 'chord', c: 'F' }, { k: 'chord', c: 'G7' },
+    { k: 'changes', cs: ['Ami','F'], n: 8, b: 'Z Ami do F stačí přidat ukazováček – prostředníček na struně G zůstává.' },
+    { k: 'changes', cs: ['C','G7'], n: 8 },
+    { k: 'song', id: 'skakal' }, { k: 'song', id: 'holka' },
+  ] },
+  { id: 'u7', lvl: 2, t: 'Akord G', d: 'Trojúhelník', steps: [
+    { k: 'chord', c: 'G' }, { k: 'changes', cs: ['C','G'], n: 8 }, { k: 'changes', cs: ['F','G'], n: 8 },
+    { k: 'strum', p: 'folk', c: ['C','G','Ami','F'], bpm: 80, n: 8, h: 'C – G – Ami – F', b: 'Nejslavnější postup popu – stojí na něm stovky písní.' },
+    { k: 'song', id: 'letitbe' }, { k: 'song', id: 'vrchlabi' },
+  ] },
+  { id: 'u8', lvl: 2, t: 'D, A a E7', d: 'Tři prsty vedle sebe', steps: [
+    { k: 'chord', c: 'D' }, { k: 'chord', c: 'A' }, { k: 'chord', c: 'E7' },
+    { k: 'changes', cs: ['D','G'], n: 8 }, { k: 'changes', cs: ['Ami','E7'], n: 8 },
+    { k: 'song', id: 'knockin' }, { k: 'song', id: 'badmoon' }, { k: 'song', id: 'pavlinka' },
+  ] },
+  { id: 'u9', lvl: 2, t: 'Plynulé přechody', d: 'C – G – Ami – F', steps: [
+    { k: 'info', h: 'Jak měnit akordy rychleji', b: HOLD_TIPS },
+    { k: 'changes', cs: ['C','G','Ami','F'], n: 12 },
+    { k: 'strum', p: 'folk', c: ['G','D','Ami','Ami','G','D','C','C'], bpm: 70, n: 8, h: "Knockin' on Heaven's Door" },
+  ] },
+  { id: 'u10', lvl: 3, t: 'Emi, Dmi a sedmičky', d: 'Emi, Dmi, A7, D7', steps: [
+    { k: 'chord', c: 'Emi' }, { k: 'chord', c: 'Dmi' }, { k: 'chord', c: 'A7' }, { k: 'chord', c: 'D7' },
+    { k: 'changes', cs: ['C','Emi'], n: 8 },
+    { k: 'song', id: 'zombie' }, { k: 'song', id: 'pocity' }, { k: 'song', id: 'standbyme' }, { k: 'song', id: 'cesta' },
+  ] },
+  { id: 'u11', lvl: 3, t: 'Rytmy ukulele', d: 'Rock, reggae a valčík', steps: [
+    { k: 'strum', p: 'rock', c: ['C','G','Ami','F'], bpm: 90, n: 8, h: 'Rock ↓ ↓ ↓↑↓↑' },
+    { k: 'strum', p: 'reggae', c: ['C','F'], bpm: 80, n: 4, h: 'Reggae – jen na „a“', b: 'Hraj jen údery nahoru mezi doby – kousavý ostrovní zvuk.' },
+    { k: 'strum', p: 'waltz2', c: ['C','G7'], bpm: 90, n: 4, h: 'Valčík 3/4' },
+    { k: 'song', id: 'hlidac' }, { k: 'song', id: 'tulacke' },
+  ] },
+  { id: 'u12', lvl: 4, t: 'Malé barré', d: 'H7, Hmi, B a E', steps: [
+    { k: 'info', h: 'Barré na ukulele', b: '<p>Ukazováček položený naplocho přes víc strun. Na ukulele je to lehčí než na kytaře – struny jsou měkké a krk úzký. Tlač blíž u pražce, ne celou silou.</p>' },
+    { k: 'chord', c: 'H7' }, { k: 'chord', c: 'Hmi' }, { k: 'chord', c: 'B' }, { k: 'chord', c: 'E' },
+    { k: 'song', id: 'bedna' }, { k: 'song', id: 'jozin' },
+  ] },
+  { id: 'u13', lvl: 4, t: 'Prstový styl', d: 'Arpeggio', steps: [
+    { k: 'info', h: 'Hraní prsty', b: '<p>Místo brnkání hraješ struny jednotlivě: <b>palec</b> struny G a C, <b>ukazovák</b> E, <b>prostředník</b> A.</p><p>Vzor v 6/8: basa – 3 – 2 – 1 – 2 – 3.</p>' },
+    { k: 'strum', p: 'arp68', c: ['Ami','C','D','F'], bpm: 50, n: 4, h: 'Arpeggio 6/8' },
+    { k: 'song', id: 'house' }, { k: 'song', id: 'hallelujah' },
+  ] },
+  { id: 'u14', lvl: 5, t: 'Vlastní písničky', d: 'Import ze zpěvníku', steps: [
+    { k: 'info', h: 'Tvoje písně', b: '<p>V záložce <b>Písně → Přidat</b> vlož text s akordy ze zpěvníku (akordy nad textem nebo v hranatých závorkách). Appka akordy pozná, ohodnotí obtížnost pro ukulele a umí transponovat.</p>' },
+    { k: 'chord', c: 'Fisdim' }, { k: 'song', id: 'darmodej' },
+  ] },
+];
+const PRESETS_U = [
+  { id: 0, t: 'Úplný začátečník', d: 'Ukulele držím poprvé', lvl: 1, known: [] },
+  { id: 1, t: 'Znám pár akordů', d: 'C, Ami, F, G', lvl: 2, known: ['C','Ami','F','G','G7'] },
+  { id: 2, t: 'Hraju písničky', d: 'Otevřené akordy a sedmičky', lvl: 3, known: ['C','Ami','F','G','G7','D','A','E7','Emi','Dmi','A7','D7','C7'] },
+];
+const PRESETS_G = [
   { id: 0, t: 'Úplný začátečník', d: 'Kytaru držím poprvé', lvl: 1, known: [] },
   { id: 1, t: 'Znám pár akordů', d: 'G, C, D, Emi, Ami', lvl: 2, known: ['Emi','Ami','G','C','D'] },
   { id: 2, t: 'Hraju u táboráku', d: 'Otevřené akordy a sedmičky', lvl: 3, known: ['Emi','Ami','G','C','D','E','A','Dmi','A7','D7','G7','H7','E7'] },
   { id: 3, t: 'Pokročilý', d: 'F, barré, prstový styl', lvl: 4, known: ['Emi','Ami','G','C','D','E','A','Dmi','A7','D7','G7','H7','E7','F','Fmaj7','Ami7','Hmi7'] },
 ];
-if (typeof module !== 'undefined') module.exports = { PAT, SONGS, LESSONS, PRESETS };
+let LESSONS = LESSONS_G, PRESETS = PRESETS_G; // přepíná useInst()
+if (typeof module !== 'undefined') module.exports = { PAT, SONGS, LESSONS_G, LESSONS_U, PRESETS_G, PRESETS_U };

@@ -1,9 +1,8 @@
 // ===== Hudební teorie: akordy, hmaty, parser zpěvníků =====
 const T = (() => {
-  const OPEN = [40, 45, 50, 55, 59, 64]; // index 0 = 6. struna (E), 5 = 1. struna (e)
+  // index 0 = horní struna (nejblíž obličeji): kytara 6. struna E, ukulele 4. struna G
   const PC_CZ = ['C','Cis','D','Es','E','F','Fis','G','As','A','B','H'];
   const PC_IN = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-  const STR = { cz: ['E','A','D','G','H','e'], in: ['E','A','D','G','B','e'] };
   const Q = {
     maj: { cz: '', in: '' },       min: { cz: 'mi', in: 'm' },
     '7': { cz: '7', in: '7' },     m7: { cz: 'mi7', in: 'm7' },
@@ -62,9 +61,9 @@ const T = (() => {
   }
   const key = ch => ch.root + ':' + ch.q;
 
-  // ---- hmatová knihovna (zapsáno česky, struny 6 → 1) ----
+  // ---- hmatová knihovna kytary (zapsáno česky, struny 6 → 1) ----
   // [hmaty, prsty, úroveň, tip]
-  const LIB_SRC = {
+  const LIB_G = {
     'Emi':   [['022000','023000'], 1, 'Prostředníček a prsteníček na 2. pražci. Hraj všech 6 strun.'],
     'Ami':   [['x02210','002310'], 1, 'Stejný tvar jako E dur, jen o strunu níž. 6. strunu nehraj.'],
     'E7':    [['020100','020100'], 1, 'Jen dva prsty. Prázdná 4. struna musí znít – nedotýkej se jí.'],
@@ -98,15 +97,50 @@ const T = (() => {
     'Cismi': [['x46654','013421'], 5, 'Tvar Ami posunutý na 4. pražec s barré.'],
     'G@1':   [['320033','210034'], 2, 'G s kotvou na 3. pražci (pro Wonderwall).'],
   };
+  // ---- hmatová knihovna sopránového ukulele (ladění G C E A, struny 4 → 1) ----
+  const LIB_U = {
+    'C':     [['0003','0003'], 1, 'Jen jeden prst: prsteníček na 3. pražci spodní struny A.'],
+    'Ami':   [['2000','2000'], 1, 'Prostředníček na 2. pražci horní struny G. Ostatní struny prázdné.'],
+    'F':     [['2010','2010'], 1, 'Ami + ukazováček na 1. pražci struny E.'],
+    'A7':    [['0100','0100'], 1, 'Jen ukazováček na 1. pražci struny C.'],
+    'C7':    [['0001','0001'], 1, 'Ukazováček na 1. pražci spodní struny A.'],
+    'Ami7':  [['0000','0000'], 1, 'Všechny struny prázdné – tak zní ladění ukulele.'],
+    'A7sus4':[['0200','0100'], 1, 'Jeden prst na 2. pražci struny C.'],
+    'G':     [['0232','0132'], 2, 'Trojúhelník: ukazováček na C, prostředníček na A, prsteníček na E (3. pražec).'],
+    'G7':    [['0212','0213'], 1, 'Obrácený trojúhelník: ukazováček na E (1.), prostředníček na C a prsteníček na A (2.).'],
+    'D':     [['2220','1230'], 2, 'Tři prsty vedle sebe na 2. pražci, spodní A prázdná. Když se nevejdou, nakloň je.'],
+    'Dmi':   [['2210','2310'], 2, 'Jako D, ale prsteníček sklouzne na 1. pražec struny E.'],
+    'D7':    [['2020','1020'], 2, 'Dva prsty na 2. pražci: struny G a E.'],
+    'A':     [['2100','2100'], 2, 'Prostředníček na G (2. pražec), ukazováček na C (1. pražec).'],
+    'E7':    [['1202','1203'], 2, 'Ukazováček na G, prostředníček na C, prsteníček na A.'],
+    'Gmi':   [['0231','0231'], 2, 'Jako G, ale spodní struna A jen na 1. pražci.'],
+    'Emi7':  [['0202','0102'], 2, 'Dva prsty na 2. pražci: struny C a A.'],
+    'Cadd9': [['0203','0103'], 2, 'C s prostředníčkem na 2. pražci struny C.'],
+    'Dsus2': [['2200','1200'], 2, 'Dva prsty na 2. pražci: struny G a C.'],
+    'Dsus4': [['0230','0120'], 2, 'Ukazováček na C (2.), prostředníček na E (3.).'],
+    'Emi':   [['0432','0321'], 3, 'Roztáhni prsty: prsteníček na C (4.), prostředníček na E (3.), ukazováček na A (2.).'],
+    'H7':    [['2322','1211'], 3, 'Malé barré ukazováčkem na 2. pražci, prostředníček na C (3.).'],
+    'Hmi7':  [['2222','1111'], 3, 'Ukazováček naplocho přes všechny struny na 2. pražci.'],
+    'B':     [['3211','3211'], 3, 'Barré ukazováčkem přes E a A na 1. pražci.'],
+    'Asus2': [['2402','1302'], 3, 'Ukazováček na G, prostředníček na A (2.), prsteníček na C (4.).'],
+    'Fismi': [['2120','2130'], 3, 'Ukazováček na C (1.), prostředníček na G, prsteníček na E (2.).'],
+    'Dmi7':  [['2213','2314'], 3, 'Čtyři prsty – dej si na čas.'],
+    'Hmi':   [['4222','3111'], 4, 'Barré na 2. pražci a prsteníček na G (4.).'],
+    'E':     [['1402','1402'], 4, 'Ukazováček na G (1.), prostředníček na A (2.), malíček na C (4.).'],
+    'Cismi': [['1104','1104'], 4, 'Ukazováček naplocho přes G a C, malíček na A (4.).'],
+  };
   const fr = s => [...s].map(c => c === 'x' ? -1 : parseInt(c, 36));
   const fi = s => [...s].map(c => c === 'x' ? 0 : +c);
-  const LIB = {};
-  for (const [name, [arr, lvl, tip]] of Object.entries(LIB_SRC)) {
-    const ch = parse(name, 'cz');
-    const k = key(ch) + (ch.variant ? '@' + ch.variant : '');
-    const vs = [];
-    for (let i = 0; i < arr.length; i += 2) vs.push({ fr: fr(arr[i]), fi: fi(arr[i + 1]) });
-    LIB[k] = { vs, lvl, tip };
+  function buildLib(src) {
+    const L = {};
+    for (const [name, [arr, lvl, tip]] of Object.entries(src)) {
+      const ch = parse(name, 'cz');
+      const k = key(ch) + (ch.variant ? '@' + ch.variant : '');
+      const vs = [];
+      for (let i = 0; i < arr.length; i += 2) vs.push({ fr: fr(arr[i]), fi: fi(arr[i + 1]) });
+      L[k] = { vs, lvl, tip };
+    }
+    return L;
   }
 
   // ---- generátor barré a dim ----
@@ -118,7 +152,7 @@ const T = (() => {
     return { fr: f.map(x => (x < 0 ? -1 : x + b)), fi: g };
   }
   const SIMPLE = { add9: 'maj', '6': 'maj', '69': 'maj', '9': '7', m6: 'min', aug: 'maj', '5': 'maj', '7sus4': '7sus4' };
-  function generate(ch) {
+  function genGuitar(ch) {
     let q = ch.q, simplified = false;
     if (q === 'dim') {
       const f = (ch.root - 2 + 12) % 12;
@@ -133,15 +167,50 @@ const T = (() => {
     const v = shapeAt(c.sh, c.b);
     return { ...v, lvl: c.b === 0 ? 3 : 5, gen: true, simplified };
   }
+  // ukulele: posuvné tvary [hmat, prsty, kořen tvaru]; prázdné struny se po posunu kryjí barré ukazováčkem
+  const USH = {
+    maj: [['2100','2100',9], ['0003','0003',0], ['2010','2010',5], ['0232','0132',7]],
+    min: [['2000','2000',9], ['0231','0231',7], ['2210','2310',2]],
+    '7': [['0100','0100',9], ['0212','0213',7], ['0001','0001',0]],
+    m7: [['0000','0000',9], ['0211','0211',7]],
+    maj7: [['0002','0002',0], ['1100','1200',9]],
+    sus4: [['0013','0013',0], ['2200','1200',9]],
+    sus2: [['0233','0123',0], ['2200','1200',2]],
+    '7sus4': [['0200','0100',9]],
+  };
+  function genUke(ch) {
+    let q = ch.q, simplified = false;
+    if (q === 'dim') { const b = ((ch.root - 1) % 3 + 3) % 3; return { fr: [b, b + 1, b, b + 1], fi: b ? [1, 3, 2, 4] : [0, 1, 0, 2], lvl: 4, gen: true }; }
+    if (!USH[q]) { q = SIMPLE[q] || 'maj'; if (!USH[q]) q = 'maj'; simplified = true; }
+    let best = null;
+    for (const [h, f, r] of USH[q]) { const b = (ch.root - r + 12) % 12; if (!best || b < best.b) best = { b, h, f }; }
+    const F = fr(best.h), G = fi(best.f), b = best.b;
+    if (!b) return { fr: F, fi: G, lvl: 3, gen: true, simplified };
+    const hasOpen = F.some(x => x === 0);
+    return { fr: F.map(x => x + b), fi: F.map((x, i) => (x === 0 ? 1 : Math.min(4, G[i] + (hasOpen ? 1 : 0)))), lvl: b >= 5 ? 5 : 4, gen: true, simplified };
+  }
+  // ---- nástroje ----
+  const INST = {
+    guitar: { id: 'guitar', n: 'Kytara', w: 'kytara', g: 'kytary', s: 'kytarou', N: 6, OPEN: [40, 45, 50, 55, 59, 64],
+      STR: { cz: ['E','A','D','G','H','e'], in: ['E','A','D','G','B','e'] }, LIB: buildLib(LIB_G), gen: genGuitar,
+      top: 'Nejtlustší struna E', where: ['nejtlustší, nahoře', 'druhá odshora', 'třetí odshora', 'třetí odspodu', 'druhá odspodu', 'nejtenčí, dole'] },
+    uke: { id: 'uke', n: 'Ukulele', w: 'ukulele', g: 'ukulele', s: 'ukulele', N: 4, OPEN: [67, 60, 64, 69],
+      STR: { cz: ['G','C','E','A'], in: ['G','C','E','A'] }, LIB: buildLib(LIB_U), gen: genUke,
+      top: 'Struna G', where: ['nahoře, nejblíž obličeji', 'druhá shora – nejtlustší', 'druhá odspodu', 'dole, nejblíž podlaze'] },
+  };
+  let cur = INST.guitar;
+  function setInst(id) { cur = INST[id] || INST.guitar; tplCache.clear(); }
+  const generate = ch => cur.gen(ch);
 
   function voicing(ch) {
     if (typeof ch === 'string') ch = parse(ch, 'cz');
     if (!ch) return null;
     const k = key(ch);
+    const LIB = cur.LIB;
     let e = ch.variant ? LIB[k + '@' + ch.variant] : null;
     let vi = 0;
     if (!e) { e = LIB[k]; vi = ch.variant || 0; }
-    if (e) { const v = e.vs[Math.min(vi, e.vs.length - 1)]; return { fr: v.fr, fi: v.fi, lvl: vi > 0 && k === '5:maj' ? 5 : e.lvl, tip: e.tip, root: ch.root }; }
+    if (e) { const v = e.vs[Math.min(vi, e.vs.length - 1)]; return { fr: v.fr, fi: v.fi, lvl: vi > 0 && k === '5:maj' && cur.id === 'guitar' ? 5 : e.lvl, tip: e.tip, root: ch.root }; }
     // zkus zjednodušení na knihovní tvar (např. Cmaj7 → C, Ami9 → Ami7)
     const g = generate(ch);
     if (g.simplified || ch.q === 'maj7' || ch.q === '6' || ch.q === 'add9' || ch.q === '9') {
@@ -154,14 +223,16 @@ const T = (() => {
     return { fr: g.fr, fi: g.fi, lvl: g.lvl, tip: g.simplified ? 'Zjednodušený barré tvar.' : 'Posuvný barré tvar.', root: ch.root, gen: true, simplified: g.simplified };
   }
 
-  function notes(v, capo = 0) { const out = []; v.fr.forEach((f, i) => { if (f >= 0) out.push(OPEN[i] + f + capo); }); return out; }
+  function notes(v, capo = 0) { const out = []; v.fr.forEach((f, i) => { if (f >= 0) out.push(cur.OPEN[i] + f + capo); }); return out; }
+  // basová struna = nejhlubší znějící struna s kořenem akordu (u ukulele není horní struna nejhlubší)
   function bassString(v) {
-    let low = -1;
-    for (let i = 0; i < 6; i++) if (v.fr[i] >= 0) { if (low < 0) low = i; if ((OPEN[i] + v.fr[i]) % 12 === v.root) return i; }
-    return low;
+    const ix = v.fr.map((f, i) => i).filter(i => v.fr[i] >= 0).sort((a, b) => (cur.OPEN[a] + v.fr[a]) - (cur.OPEN[b] + v.fr[b]));
+    if (!ix.length) return 0;
+    return ix.find(i => (cur.OPEN[i] + v.fr[i]) % 12 === v.root) ?? ix[0];
   }
   function altBass(v) {
     const r = bassString(v);
+    if (cur.N !== 6) { const ix = v.fr.map((f, i) => i).filter(i => v.fr[i] >= 0 && i !== r).sort((a, b) => (cur.OPEN[a] + v.fr[a]) - (cur.OPEN[b] + v.fr[b])); return ix.length ? ix[0] : r; }
     const pref = r <= 1 ? [2, r + 1, 3] : [1, 3, 0];
     for (const i of pref) if (i !== r && i >= 0 && i < 6 && v.fr[i] >= 0) return i;
     return r;
@@ -296,6 +367,6 @@ const T = (() => {
     return segs;
   }
 
-  return { OPEN, STR, PC_CZ, PC_IN, Q, parse, display, key, voicing, notes, bassString, altBass, baseFret, barres, template, tplNotes, chordLevel, transpose, capoSuggest, parseSheet, segments, detectNota, pcName, LIB };
+  return { get OPEN() { return cur.OPEN; }, get STR() { return cur.STR; }, get N() { return cur.N; }, get LIB() { return cur.LIB; }, get inst() { return cur; }, INST, setInst, PC_CZ, PC_IN, Q, parse, display, key, voicing, notes, bassString, altBass, baseFret, barres, template, tplNotes, chordLevel, transpose, capoSuggest, parseSheet, segments, detectNota, pcName };
 })();
 if (typeof module !== 'undefined') module.exports = T;

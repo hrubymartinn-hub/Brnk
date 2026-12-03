@@ -185,12 +185,13 @@ const AE = (() => {
   }
   // strings to hit for token
   function stringsFor(v, tok) {
-    const played = [0, 1, 2, 3, 4, 5].filter(i => v.fr[i] >= 0);
+    const N = T.N, played = v.fr.map((f, i) => i).filter(i => v.fr[i] >= 0);
     if (tok === 'D') return played;
-    if (tok === 'U') return [5, 4, 3].filter(i => v.fr[i] >= 0);
+    // nahoru: kytara jen 3 tenké struny, ukulele všechny (zespodu nahoru)
+    if (tok === 'U') return (N === 6 ? [5, 4, 3] : played.slice().reverse()).filter(i => v.fr[i] >= 0);
     if (tok === 'B') return [T.bassString(v)];
     if (tok === 'b') return [T.altBass(v)];
-    if (/[1-6]/.test(tok)) { const i = 6 - (+tok); return v.fr[i] >= 0 ? [i] : [T.altBass(v)]; }
+    if (/[1-6]/.test(tok)) { const i = N - (+tok); return i >= 0 && v.fr[i] >= 0 ? [i] : [T.altBass(v)]; }
     return [];
   }
   function strum(v, tok, t, spacing = 0.014, capo = 0) {
@@ -228,11 +229,13 @@ function judgeChord(target, extra = [], capo = 0, thr = 0.8) {
   let best = null, bs = -1;
   for (const n of names) if (sims[n] > bs) { bs = sims[n]; best = n; }
   const ts = sims[target];
-  const same = T.key(T.parse(best)) === T.key(T.parse(target));
-  if (!same && ts >= bs - 0.02) { best = target; }
+  const pb = T.parse(best), pt = T.parse(target), same = T.key(pb) === T.key(pt);
+  const tol = 0.02;
+  if (!same && ts >= bs - tol) { best = target; }
   // prázdné struny (prsty netlačí) nesmí projít jako akord
   const ot = T.tplNotes(T.OPEN.map(m => m + capo)); let os = 0; for (let i = 0; i < 12; i++) os += ot[i] * st.chroma[i];
-  return { ok: ts >= thr && (same || ts >= bs - 0.02) && ts > os + 0.02, sim: ts, best, bs };
+  const pcs = a => [...new Set(a.map(m => m % 12))].sort().join(), sameAsOpen = pcs(T.notes(T.voicing(target), capo)) === pcs(T.OPEN);
+  return { ok: ts >= thr && (same || ts >= bs - tol) && (sameAsOpen || ts > os + 0.02), sim: ts, best, bs };
 }
 
 // Typické chyby začátečníka: prsty zrcadlově, nebo o strunu vedle.
@@ -243,24 +246,26 @@ function shapeHint(target, capo = 0) {
   if (!st.on || !st.active || AE.now() - st.chromaT > 0.2) return null;
   const v = T.voicing(target); if (!v) return null;
   if (shapeAcc.name !== target) { shapeAcc.name = target; shapeAcc.sc = { mirror: 0, thin: 0, thick: 0, open: 0 }; }
-  const fr = v.fr, c = st.chroma, pressed = [0, 1, 2, 3, 4, 5].filter(s => fr[s] > 0);
+  const fr = v.fr, c = st.chroma, N = T.N, pressed = fr.map((x, s) => s).filter(s => fr[s] > 0);
   if (!pressed.length) return null;
   const sim = f => { const t = T.tplNotes(f.map((x, s) => x < 0 ? null : T.OPEN[s] + x + capo).filter(x => x != null)); let r = 0; for (let i = 0; i < 12; i++) r += t[i] * c[i]; return r; };
-  const moved = map => { const out = fr.map(x => (x < 0 ? x : 0)); for (const s of pressed) { const d = map(s); if (d < 0 || d > 5) return null; out[d] = fr[s]; } return out; };
+  const moved = map => { const out = fr.map(x => (x < 0 ? x : 0)); for (const s of pressed) { const d = map(s); if (d < 0 || d > N - 1) return null; out[d] = fr[s]; } return out; };
   const base = sim(fr), open = sim(fr.map(x => (x < 0 ? x : 0))); let best = null, bv = 0;
-  for (const [k, map] of [['mirror', s => 5 - s], ['thin', s => s + 1], ['thick', s => s - 1], ['open', null]]) {
+  // když to zní jako jiný běžný akord stejně dobře, nejde o chybu tvaru – appka pak radši napíše, co slyší
+  const sims = chordSims(POOL, capo); let lib = 0; for (const n of POOL) if (n !== target && sims[n] > lib) lib = sims[n];
+  for (const [k, map] of [['mirror', s => N - 1 - s], ['thin', s => s + 1], ['thick', s => s - 1], ['open', null]]) {
     const f = map ? moved(map) : null; const val = k === 'open' ? open : f && f.join() !== fr.join() ? sim(f) : 0;
     // zrcadlo/posun jen když sedí líp než prázdné struny (jinak prsty spíš netlačí)
-    const hit = val > 0.8 && val > base + 0.1 && (k === 'open' || val > open + 0.04);
+    const hit = val > 0.8 && val > base + 0.1 && val >= lib - 0.02 && (k === 'open' || val > open + 0.04);
     shapeAcc.sc[k] = shapeAcc.sc[k] * 0.9 + (hit ? 0.1 : 0);
     if (shapeAcc.sc[k] > bv) { bv = shapeAcc.sc[k]; best = k; }
   }
   return bv > 0.5 ? best : null;
 }
 const SHAPE_MSG = {
-  mirror: 'Prsty máš <b>zrcadlově</b>. Nejtlustší struna je u tebe nahoře, nejblíž obličeji – tečky z obrázku patří k ní blíž.',
-  thin: 'Prsty máš <b>o strunu níž</b> (k tenkým). Posuň je o jednu strunu nahoru, k tlustým.',
-  thick: 'Prsty máš <b>o strunu výš</b> (k tlustým). Posuň je o jednu strunu dolů, k tenkým.',
+  get mirror() { return `Prsty máš <b>zrcadlově</b>. ${T.inst.top} je u tebe nahoře, nejblíž obličeji – podle obrázku k ní patří tečky nahoře.`; },
+  thin: 'Prsty máš <b>o strunu níž</b> (blíž k podlaze). Posuň je o jednu strunu nahoru, k obličeji.',
+  thick: 'Prsty máš <b>o strunu výš</b> (blíž k obličeji). Posuň je o jednu strunu dolů, k podlaze.',
   open: 'Zní to skoro jako <b>prázdné struny</b> – prsty asi netlačí. Zmáčkni struny pořádně špičkami prstů, blízko kovového pražce.',
 };
 

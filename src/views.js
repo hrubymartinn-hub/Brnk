@@ -74,11 +74,11 @@ function viewLessons(main) {
   const nx = nextLesson(), done = LESSONS.filter(L => S.les[L.id] && S.les[L.id].done).length;
   const lv = curLevel();
   main.innerHTML = `<div class="page">
-  <header class="vh"><h1>Kytara od nuly</h1><p>Krok za krokem od prvního brnknutí po barré. Každá lekce odemyká písničky z akordů, které právě umíš.</p></header>
+  <header class="vh"><h1>${T.inst.n} od nuly</h1><p>Krok za krokem od prvního brnknutí po barré. Každá lekce odemyká písničky z akordů, které právě umíš.</p></header>
   ${nx ? `<section class="hero"><div><small>Pokračuj · Úroveň ${nx.lvl} · ${LVLN[nx.lvl]}</small><h2>${esc(nx.t)}</h2><p>${esc(nx.d)}</p>
     <div class="prog"><i style="width:${Math.round(done / LESSONS.length * 100)}%"></i></div><small>${done} z ${LESSONS.length} lekcí hotovo</small></div>
     <a class="btn pri lg" href="#lekce-${nx.id}">${ico('play')} Začít lekci</a></section>` : ''}
-  ${S.testDone ? '' : `<a class="tcard" href="#test"><span class="tci">${ico('mic')}</span><span><b>Pomoz doladit appku – test s kytarou (5 min)</b><small>Provedu tě krok po kroku, nic nemusíš umět. Na konci mi pošleš soubor.</small></span></a>`}
+  ${S.testDone ? '' : `<a class="tcard" href="#test"><span class="tci">${ico('mic')}</span><span><b>Pomoz doladit appku – test s ${T.inst.s} (5 min)</b><small>Provedu tě krok po kroku, nic nemusíš umět. Na konci mi pošleš soubor.</small></span></a>`}
   ${[1, 2, 3, 4, 5].map(l => {
     const ls = LESSONS.filter(L => L.lvl === l), ss = allSongs().filter(s => songLevel(s) === l);
     return `<section class="lvl-sec ${l <= lv ? '' : 'later'}"><h2><span class="lv l${l}">${l}</span> ${LVLN[l]}</h2>
@@ -127,13 +127,13 @@ function bindMic(el) { el.addEventListener('click', async e => { if (e.target.cl
 function renderStep(el, st, L) {
   const head = (h, b) => `<div class="sh"><h3>${esc(h || '')}</h3>${b ? `<p>${b}</p>` : ''}</div>`;
   if (st.k === 'info') {
-    el.innerHTML = `<div class="info">${head(st.h)}<div class="ib-body">${st.b}</div>${st.viz ? `<div class="viz">${st.viz === 'diagram' ? `<div class="vd">${diagram('Emi')}<span>Emi</span></div><div class="gvw"><canvas class="gv"></canvas></div>` : `<div class="gvw"><canvas class="gv"></canvas></div>`}</div>` : ''}</div>`;
+    el.innerHTML = `<div class="info">${head(st.h)}<div class="ib-body">${st.b}</div>${st.viz ? `<div class="viz">${st.viz === 'diagram' ? `<div class="vd">${diagram(demoChord())}<span>${cn(demoChord())}</span></div><div class="gvw"><canvas class="gv"></canvas></div>` : `<div class="gvw"><canvas class="gv"></canvas></div>`}</div>` : ''}</div>`;
     let gv = null;
     if (st.viz) {
       gv = new GV($('.gv', el), { pick: st.viz === 'strings' });
-      if (st.viz === 'fingers') gv.notes = [{ s: 5, f: 1, fi: 1 }, { s: 4, f: 2, fi: 2 }, { s: 3, f: 3, fi: 3 }, { s: 2, f: 4, fi: 4 }];
-      if (st.viz === 'diagram') gv.setChord('Emi');
-      if (st.viz === 'strings') { gv.marks = Array(6).fill(null); let k = 0; gv.timer = setInterval(() => { gv.excite(k % 6, 1); gv.marks = gv.marks.map((_, i) => i === k % 6 ? 'cur' : null); k++; }, 700); }
+      if (st.viz === 'fingers') gv.notes = [1, 2, 3, 4].map(f => ({ s: Math.max(0, T.N - f), f, fi: f }));
+      if (st.viz === 'diagram') gv.setChord(demoChord());
+      if (st.viz === 'strings') { gv.marks = Array(T.N).fill(null); let k = 0; gv.timer = setInterval(() => { gv.excite(k % T.N, 1); gv.marks = gv.marks.map((_, i) => i === k % T.N ? 'cur' : null); k++; }, 700); }
     }
     return { frame: t => gv && gv.draw(t), destroy: () => { if (gv) { clearInterval(gv.timer); gv.destroy(); } } };
   }
@@ -145,8 +145,8 @@ function renderStep(el, st, L) {
     return { frame: (t, dt) => tr.frame(t, dt), destroy: () => tr.destroy() };
   }
   if (st.k === 'open' || st.k === 'notes') {
-    const seq = st.k === 'open' ? [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]] : st.seq;
-    el.innerHTML = head(st.h, st.b) + micNote() + `<div class="nt"><div class="gvw tall"><canvas class="gv"></canvas></div><div class="nseq">${seq.map(([s, f], i) => `<span data-i="${i}">${T.pcName(T.OPEN[s] + f, S.set.nota)}<i>${6 - s}. str · ${f ? f + '. pr.' : 'prázdná'}</i></span>`).join('')}</div><div class="ct-st" id="nst">Zahraj zvýrazněný tón.</div><div class="row"><button class="btn" data-a="hear">${ico('ear')} Poslechnout tón</button><button class="btn" data-a="skip">Přeskočit tón</button></div></div>`;
+    const seq = st.k === 'open' ? SI().map(i => [i, 0]) : st.seq;
+    el.innerHTML = head(st.h, st.b) + micNote() + `<div class="nt"><div class="gvw tall"><canvas class="gv"></canvas></div><div class="nseq">${seq.map(([s, f], i) => `<span data-i="${i}">${T.pcName(T.OPEN[s] + f, S.set.nota)}<i>${T.N - s}. str · ${f ? f + '. pr.' : 'prázdná'}</i></span>`).join('')}</div><div class="ct-st" id="nst">Zahraj zvýrazněný tón.</div><div class="row"><button class="btn" data-a="hear">${ico('ear')} Poslechnout tón</button><button class="btn" data-a="skip">Přeskočit tón</button></div></div>`;
     bindMic(el);
     const gv = new GV($('.gv', el), { pick: false });
     let k = 0, cnt = 0, wrong = 0;
@@ -154,8 +154,8 @@ function renderStep(el, st, L) {
       $$('.nseq span', el).forEach((x, i) => { x.className = i < k ? 'ok' : i === k ? 'cur' : ''; });
       if (k >= seq.length) { gv.notes = null; $('#nst', el).innerHTML = '<b>Hotovo!</b> Pokračuj na další krok.'; $('#nst', el).className = 'ct-st ok big'; AE.chime(); return; }
       const [s, f] = seq[k]; gv.notes = [{ s, f, fi: f === 0 ? 0 : f >= 3 ? 3 : f, st: 'target' }];
-      gv.marks = Array(6).fill(null); gv.marks[s] = 'cur';
-      $('#nst', el).textContent = `${6 - s}. struna, ${f ? f + '. pražec' : 'prázdná'} → ${T.pcName(T.OPEN[s] + f, S.set.nota)}`; $('#nst', el).className = 'ct-st';
+      gv.marks = Array(T.N).fill(null); gv.marks[s] = 'cur';
+      $('#nst', el).textContent = `${T.N - s}. struna, ${f ? f + '. pražec' : 'prázdná'} → ${T.pcName(T.OPEN[s] + f, S.set.nota)}`; $('#nst', el).className = 'ct-st';
       const sp = $(`.nseq span[data-i="${k}"]`, el); sp && sp.scrollIntoView({ block: 'nearest', inline: 'center' });
     };
     el.addEventListener('click', async e => {
@@ -173,7 +173,7 @@ function renderStep(el, st, L) {
           let d = p.midi - target; if (st.k === 'notes') { if (Math.abs(d - 12) < 0.5) d -= 12; }
           const tol = st.k === 'open' ? 1.4 : 0.5;
           if (Math.abs(d) < tol) { cnt++; wrong = 0; if (cnt > 3) { gv.excite(s, 1); k++; cnt = 0; set(); } }
-          else { wrong++; if (wrong > 10) $('#nst', el).textContent = `Slyším ${T.pcName(Math.round(p.midi), S.set.nota)} – chci ${T.pcName(target, S.set.nota)} (${6 - s}. struna${f ? ', ' + f + '. pražec' : ''})`; cnt = 0; }
+          else { wrong++; if (wrong > 10) $('#nst', el).textContent = `Slyším ${T.pcName(Math.round(p.midi), S.set.nota)} – chci ${T.pcName(target, S.set.nota)} (${T.N - s}. struna${f ? ', ' + f + '. pražec' : ''})`; cnt = 0; }
         }
       }, destroy: () => gv.destroy(),
     };
@@ -196,7 +196,7 @@ function strumBlock(el, o) {
     <div class="gvw tall"><canvas class="gv"></canvas></div>${laneHTML(o.pat)}
     <div class="ctl"><button class="btn pri" data-a="go">${ico('play')} Start</button>
     <label class="rng">Tempo <input type="range" min="40" max="160" value="${o.bpm}" data-a="bpm"><output>${o.bpm}</output></label>
-    <label class="tg"><input type="checkbox" data-a="gtr" ${S.set.gtr ? 'checked' : ''}> Zvuk kytary</label>
+    <label class="tg"><input type="checkbox" data-a="gtr" ${S.set.gtr ? 'checked' : ''}> Zvuk ${T.inst.g}</label>
     <label class="tg"><input type="checkbox" data-a="clk" ${S.set.click > 0 ? 'checked' : ''}> Metronom</label></div>
     <div class="ct-st" id="sst">Sleduj trsátko: plné = úder, průsvitné = naprázdno. Šipky dole ukazují směr.</div></div>`;
   bindMic(el);
@@ -348,7 +348,7 @@ function viewPlayer(main, id) {
   const pat = () => PAT[song.p] || PAT.folk;
   main.innerHTML = `<div class="sp">
    <header class="ph"><a class="ib" href="#pisne" aria-label="Zpět na písně">${ico('back')}</a><div class="pt"><small>${esc(song.a || '')}${capo() ? ` · kapodastr ${capo()}. pražec` : ''}</small><h2>${esc(song.t)}</h2></div>
-   <div class="tabs" role="tablist"><button data-tab="gtr" class="on">Kytara</button><button data-tab="txt">Text</button><button data-tab="vid">Video</button></div></header>
+   <div class="tabs" role="tablist"><button data-tab="gtr" class="on">${T.inst.n}</button><button data-tab="txt">Text</button><button data-tab="vid">Video</button></div></header>
    <div class="sp-l"><small class="plab" id="plab"></small><div class="big-ch" id="pc"></div><div id="pdg"></div><div class="nxt">další <b id="pn"></b><span id="pndg"></span></div><span class="hear" id="pst" aria-live="polite"></span></div>
    <div class="sp-r"><div class="pane on" data-p="gtr"><div class="gvw"><canvas class="gv"></canvas></div><div id="plane"></div></div>
      <div class="pane txt" data-p="txt"></div><div class="pane vid" data-p="vid"></div><div class="ytbox hid" id="ytbox"></div></div>
@@ -357,7 +357,7 @@ function viewPlayer(main, id) {
      <div class="seg"><button data-m="wait" class="on">Čekací</button><button data-m="tempo">V tempu</button></div>
      <label class="rng">Tempo <input type="range" min="40" max="120" value="100" data-a="tempo"><output>100 %</output></label>
      <label class="tg"><input type="checkbox" data-a="clk" ${S.set.click > 0 ? 'checked' : ''}> Metronom</label>
-     <label class="tg"><input type="checkbox" data-a="gtr" ${S.set.gtr ? 'checked' : ''}> Kytara</label>
+     <label class="tg"><input type="checkbox" data-a="gtr" ${S.set.gtr ? 'checked' : ''}> Zvuk ${T.inst.g}</label>
      ${song.cap ? `<label class="tg"><input type="checkbox" data-a="cap" ${meta.nocap ? '' : 'checked'}> Kapodastr ${song.cap}</label>` : ''}
      ${sheetOf(song) && !song.custom ? `<label class="tg"><input type="checkbox" data-a="sheet" ${useSheet ? 'checked' : ''}> Podle textu</label>` : ''}
      </footer></div>`;
@@ -407,7 +407,7 @@ function viewPlayer(main, id) {
       ctl = `<div class="row"><button class="btn pri" data-v="stop">${ico('stop')} Zastavit</button><button class="btn" data-v="rec">Ťukat znovu${esc(selName())}</button></div>${offHTML(sy)}${speedHTML()}<p class="hint">Ťuknutím na takt dole přeskočíš na jeho místo ve videu.</p>`;
     } else {
       ctl = sy ? `<p class="ok-l">${ico('check')} Synchronizováno (${sy.mode === 'beat' ? 'podle rytmu' : 'ťukáním'})</p><div class="row"><button class="btn pri" data-v="play">${ico('play')} Hrát s videem</button><button class="btn" data-v="rec">Ťukat znovu${esc(selName())}</button></div>${offHTML(sy)}`
-        : `<p>Video zatím nezná akordy. Jednou ho projeď a ťukej na změny akordů – pak se akordy, text i kytara posouvají s videem.</p><div class="row"><button class="btn pri" data-v="rec">Synchronizovat ťukáním</button><button class="btn" data-v="beat">Rychle do rytmu</button></div>`;
+        : `<p>Video zatím nezná akordy. Jednou ho projeď a ťukej na změny akordů – pak se akordy, text i hmatník posouvají s videem.</p><div class="row"><button class="btn pri" data-v="rec">Synchronizovat ťukáním</button><button class="btn" data-v="beat">Rychle do rytmu</button></div>`;
       ctl += speedHTML() + HOWTO + `<div class="row"><button class="btn" data-a="yt-rm">Odebrat video</button></div>`;
     }
     pane.innerHTML = `<div class="vp"><div class="ytslot"></div><div class="vctl">${ctl}</div></div>`;
@@ -716,7 +716,7 @@ function viewChord(main, name) {
 
 // ====== RYTMUS ======
 function viewRhythm(main) {
-  let pk = 'folk', chords = ['G', 'Emi', 'C', 'D'].filter((c, i) => i < 2 || knows(c)), blk = null;
+  let pk = 'folk', chords = (T.N === 4 ? ['C', 'Ami', 'F', 'G'] : ['G', 'Emi', 'C', 'D']).filter((c, i) => i < 2 || knows(c)), blk = null;
   const pool = ['Emi','Ami','D6/9','E7','G','C','D','A','E','Dmi','A7','D7','G7','H7','F','Fmaj7','Hmi'];
   const draw = () => {
     if (blk && blk.destroy) blk.destroy();
@@ -724,7 +724,7 @@ function viewRhythm(main) {
     <div class="filters"><div class="seg wrap">${Object.entries(PAT).map(([k, p]) => `<button data-p="${k}" class="${k === pk ? 'on' : ''}">${esc(p.n)}</button>`).join('')}</div></div>
     <div class="filters"><span class="lbl">Akordy:</span><div class="seg wrap">${pool.map(c => `<button data-c="${esc(c)}" class="${chords.includes(c) ? 'on' : ''}">${esc(cn(c))}</button>`).join('')}</div></div>
     <div id="rb"></div><p class="fine">Na TV přes AirPlay může být obraz i zvuk zpožděný – v Nastavení si ho zkalibruj.</p></div>`;
-    blk = strumBlock($('#rb', main), { pat: PAT[pk], chords: chords.length ? chords : ['Emi'], bpm: PAT[pk].sub === 3 ? 56 : 80, h: PAT[pk].n });
+    blk = strumBlock($('#rb', main), { pat: PAT[pk], chords: chords.length ? chords : [demoChord()], bpm: PAT[pk].sub === 3 ? 56 : 80, h: PAT[pk].n });
   };
   draw();
   main.addEventListener('click', e => {
@@ -760,27 +760,38 @@ function splitBox(box) {
   box.append(L, R); box.classList.add('split');
 }
 // Popisek k obrázku hmatníku: jak ho číst a jak držet levou ruku
-const VIEWCAP = `<details class="vcap"><summary>${ico('les')} Jak to číst a jak držet ruku</summary><ul>
-<li>Obrázek ukazuje krk tak, jak ho vidíš, když se <b>podíváš dolů na kytaru</b> na klíně: <b>hlava s kolíky vlevo</b>, tělo vpravo, <b>nejtlustší struna nahoře</b> (nejblíž obličeji), nejtenčí dole.</li>
+const viewCap = () => `<details class="vcap"><summary>${ico('les')} Jak to číst a jak držet ruku</summary><ul>
+<li>Obrázek ukazuje krk tak, jak ho vidíš, když se <b>podíváš dolů na ${T.N === 4 ? 'ukulele' : 'kytaru'}</b>: <b>hlava s kolíky vlevo</b>, tělo vpravo, ${T.N === 4 ? '<b>struna G nahoře</b> (nejblíž obličeji), A dole' : '<b>nejtlustší struna nahoře</b> (nejblíž obličeji), nejtenčí dole'}.</li>
 <li><b>Palec</b> je vzadu za krkem, zhruba proti prostředníčku. Ostatní prsty jdou <b>zespodu</b> (od podlahy) a na struny dosedají <b>špičkami</b>, kolmo – ať se nedotýkají sousedních strun.</li>
 <li>Políčka se počítají <b>od hlavy</b>. Prst dej do políčka <b>blíž ke kovovému pražci</b> směrem k tělu, pak stačí menší síla.</li></ul></details>`;
+const demoChord = () => (T.N === 4 ? 'G' : 'Emi');
 // Co je špatně, když místo tónu na struně s / pražci f slyším midi m
 function noteHint(m, s, f) {
   const r = Math.round(m), pn = x => esc(T.pcName(x, S.set.nota)), on = r - T.OPEN[s];
   if (f && on === 0) return 'Zní prázdná struna – prst ji nepřitlačil. Zmáčkni ji pořádně <b>špičkou</b> prstu.';
-  if (f && on > f + 2 && on <= 20) return `To vypadá na <b>${on}. políčko</b> – moc u těla. Políčka se počítají <b>od hlavy kytary</b> (od kolíků): 1. políčko je hned za bílým pražcem u hlavy.`;
-  if (!f && on > 0 && on <= 12) return `${6 - s}. struna zní výš – asi se jí dotýká prst levé ruky. Ruku dej úplně pryč.`;
+  if (f && on > f + 2 && on <= 20) return `To vypadá na <b>${on}. políčko</b> – moc u těla. Políčka se počítají <b>od hlavy ${T.inst.g}</b> (od kolíků): 1. políčko je hned za bílým pražcem u hlavy.`;
+  if (!f && on > 0 && on <= 12) return `${T.N - s}. struna zní výš – asi se jí dotýká prst levé ruky. Ruku dej úplně pryč.`;
   const k = T.OPEN.findIndex((o, i) => i !== s && o + f === r);
-  if (k >= 0) return f ? `To je ${f}. políčko, ale na <b>${6 - k}. struně</b> (${WHERE[k]}). Chci ${6 - s}. strunu – ${WHERE[s]}.` : `Zní ${6 - k}. struna (${WHERE[k]}). Brnkni ${6 - s}. – ${WHERE[s]}.`;
-  return `Slyším ${pn(r)} – chci ${pn(T.OPEN[s] + f)}. ${f ? 'Zmáčkni víc, blízko kovového pražce.' : `Brnkni ${6 - s}. strunu.`}`;
+  if (k >= 0) return f ? `To je ${f}. políčko, ale na <b>${T.N - k}. struně</b> (${T.inst.where[k]}). Chci ${T.N - s}. strunu – ${T.inst.where[s]}.` : `Zní ${T.N - k}. struna (${T.inst.where[k]}). Brnkni ${T.N - s}. – ${T.inst.where[s]}.`;
+  return `Slyším ${pn(r)} – chci ${pn(T.OPEN[s] + f)}. ${f ? 'Zmáčkni víc, blízko kovového pražce.' : `Brnkni ${T.N - s}. strunu.`}`;
 }
 function viewTest(main) {
   document.body.classList.add('focus');
-  const STEPS = [
+  const STEPS = T.N === 4 ? [
+    { id: 'intro', h: 'Test s ukulele', b: '<p>Projdeme spolu <b>7 krátkých kroků, asi 5 minut</b>. Nemusíš nic umět – u každého kroku ti ukážu, co přesně udělat.</p><p>Appka si přitom nahraje zvuk a zapíše, co slyšela. Na konci vznikne soubor, který pošleš do chatu, a já podle něj doladím poslech pro tvoje ukulele.</p><ul><li>Vypni televizi a hudbu, ať je ticho.</li><li>Polož telefon 20–50 cm od ukulele.</li><li>Ukulele drž tak, jak ti je pohodlné – struna G nahoře, A dole.</li></ul>' },
+    { id: 'tune', h: '1. Nalaď ukulele', b: 'Ladička tě provede strunu po struně a ukáže, kterým kolíkem a kam točit. Když budou všechny zelené (nebo to nepůjde), dej <b>Další</b>.' },
+    { id: 'open', h: '2. Prázdné struny', seq: [[0, 0], [1, 0], [2, 0], [3, 0]], b: 'Levou rukou se strun <b>nedotýkej</b>. Brnkni vždycky jen tu strunu, která svítí – začneme horní G. Appka sama přeskočí na další.' },
+    { id: 'note', h: '3. První tón', seq: [[3, 3]], b: 'Polož <b class="f3">prsteníček</b> na <b>spodní strunu A</b> do <b>3. políčka</b>. Políčka se počítají <b>od hlavy s kolíky</b>: 1. políčko je hned za bílým pražcem u hlavy, ne u těla. Prst dej blíž ke kovovému pražci, zmáčkni pořádně a brnkni jen tuhle strunu.' },
+    { id: 'c1', chord: 'C', h: '4. Akord C', b: 'Akord = víc tónů najednou. Nech <b class="f3">prsteníček (3)</b> ve <b>3. políčku spodní struny A</b> – přesně na tečce. Pak dej <b>Nahrát</b> a 4× pomalu přejeď ukazováčkem přes <b>všechny</b> struny shora dolů.' },
+    { id: 'c2', chord: 'Ami', h: '5. Akord Ami', b: 'Polož <b class="f2">prostředníček (2)</b> do <b>2. políčka</b> na <b>horní strunu G</b>. Pozor, ať to nemáš zrcadlově: struna G je nahoře, nejblíž obličeji. Pak <b>Nahrát</b> a 4× brnkni přes všechny struny.' },
+    { id: 'free', h: '6. Bez prstů', b: 'Pusť levou ruku úplně ze strun. Dej <b>Nahrát</b> a 4× přejeď přes všechny prázdné struny. Tím zjistím, jestli si appka nevymýšlí akordy, které nehraješ.' },
+    { id: 'rhy', h: '7. Do rytmu', b: 'Dej <b>Nahrát</b> – zapne se metronom. Na <b>každé cvaknutí</b> brnkni jednou dolů přes struny (prst klidně nech na C). Vydrž asi 10 úderů.' },
+    { id: 'done', h: 'Hotovo – pošli mi to', b: '' },
+  ] : [
     { id: 'intro', h: 'Test s kytarou', b: '<p>Projdeme spolu <b>7 krátkých kroků, asi 5 minut</b>. Nemusíš nic umět – u každého kroku ti ukážu, co přesně udělat.</p><p>Appka si přitom nahraje zvuk a zapíše, co slyšela. Na konci vznikne soubor, který pošleš do chatu, a já podle něj doladím poslech pro tvou kytaru.</p><ul><li>Vypni televizi a hudbu, ať je ticho.</li><li>Polož telefon 30–80 cm od kytary.</li><li>Kytaru drž tak, jak ti je pohodlné – tenká struna dole, tlustá nahoře.</li></ul>' },
     { id: 'tune', h: '1. Nalaď kytaru', b: 'Ladička tě provede strunu po struně a ukáže, kterým kolíkem a kam točit. Když budou všechny zelené (nebo to nepůjde), dej <b>Další</b>.' },
-    { id: 'open', h: '2. Prázdné struny', b: 'Levou rukou se strun <b>nedotýkej</b>. Brnkni vždycky jen tu strunu, která svítí – začneme nejtlustší nahoře. Appka sama přeskočí na další.' },
-    { id: 'note', h: '3. První tón', b: 'Polož <b class="f3">prsteníček</b> na <b>nejtenčí strunu (dole)</b> do <b>3. políčka</b>. Políčka se počítají <b>od hlavy kytary s kolíky</b>: 1. políčko je hned za bílým pražcem u hlavy, ne u těla. Prst dej blíž ke kovovému pražci, zmáčkni pořádně a brnkni jen tuhle strunu.' },
+    { id: 'open', h: '2. Prázdné struny', seq: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]], b: 'Levou rukou se strun <b>nedotýkej</b>. Brnkni vždycky jen tu strunu, která svítí – začneme nejtlustší nahoře. Appka sama přeskočí na další.' },
+    { id: 'note', h: '3. První tón', seq: [[5, 3]], b: 'Polož <b class="f3">prsteníček</b> na <b>nejtenčí strunu (dole)</b> do <b>3. políčka</b>. Políčka se počítají <b>od hlavy kytary s kolíky</b>: 1. políčko je hned za bílým pražcem u hlavy, ne u těla. Prst dej blíž ke kovovému pražci, zmáčkni pořádně a brnkni jen tuhle strunu.' },
     { id: 'emi', chord: 'Emi', h: '4. Akord Emi', b: 'Akord = víc tónů najednou. Polož <b class="f2">prostředníček (2)</b> a <b class="f3">prsteníček (3)</b> do <b>2. políčka</b> na <b>A a D</b> – druhou a třetí strunu od té nejtlustší. Pozor, ať to nemáš zrcadlově: nejtlustší struna je nahoře, nejblíž obličeji. Pak dej <b>Nahrát</b> a 4× pomalu přejeď palcem nebo trsátkem přes <b>všechny</b> struny shora dolů.' },
     { id: 'ami', chord: 'Ami', h: '5. Akord Ami', b: 'Tři prsty podle obrázku: <b class="f1">ukazováček (1)</b> na H (druhá odspodu) do 1. políčka, <b class="f2">prostředníček (2)</b> na D a <b class="f3">prsteníček (3)</b> na G do 2. políčka. Nejtlustší strunu nahoře (červený ×) <b>vynech</b> – brnkej od druhé struny dolů. Pak <b>Nahrát</b> a 4× brnkni.' },
     { id: 'free', h: '6. Bez prstů', b: 'Pusť levou ruku úplně ze strun. Dej <b>Nahrát</b> a 4× přejeď přes všechny prázdné struny. Tím zjistím, jestli si appka nevymýšlí akordy, které nehraješ.' },
@@ -788,7 +799,7 @@ function viewTest(main) {
     { id: 'done', h: 'Hotovo – pošli mi to', b: '' },
   ];
   const res = {}; let si = 0, cur = null, rec = null, recMime = '', recW0 = 0, recGen = -1; const segP = [];
-  main.innerHTML = `<div class="lp"><header class="ph"><a class="ib" href="#lekce" aria-label="Zavřít test">${ico('back')}</a><div class="pt"><small>Pomoz doladit appku</small><h2>Test s kytarou</h2></div><div class="sdots">${STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div></header>
+  main.innerHTML = `<div class="lp"><header class="ph"><a class="ib" href="#lekce" aria-label="Zavřít test">${ico('back')}</a><div class="pt"><small>Pomoz doladit appku</small><h2>Test s ${T.inst.s}</h2></div><div class="sdots">${STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div></header>
   <div class="stage" id="tstage"></div><footer class="pf"><button class="btn" id="tprev">${ico('back')} Zpět</button><span class="pfs" id="tpfs"></span><button class="btn pri" id="tnext">Začít</button></footer></div>`;
   const stage = $('#tstage', main);
   const rel = () => +((performance.now() - recW0) / 1000).toFixed(2);
@@ -818,34 +829,34 @@ function viewTest(main) {
     if (st.id === 'tune') {
       el.innerHTML = head + '<div class="tgw"></div>';
       const tg = new TuneGuide($('.tgw', el)); const log = [], t0 = rel(); let k = 0;
-      return { frame: (t, dt) => { tg.frame(t, dt); if ((k++ & 1) && AE.st.pitch) log.push(row()); }, destroy: () => { res.tune = { t0, t1: rel(), tuned: [...tg.ok].map(i => 6 - i), log: log.slice(-400) }; } };
+      return { frame: (t, dt) => { tg.frame(t, dt); if ((k++ & 1) && AE.st.pitch) log.push(row()); }, destroy: () => { res.tune = { t0, t1: rel(), tuned: [...tg.ok].map(i => T.N - i), log: log.slice(-400) }; } };
     }
     if (st.id === 'open' || st.id === 'note') {
-      const seq = st.id === 'open' ? [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]] : [[5, 3]];
-      el.innerHTML = head + `${st.id === 'note' ? VIEWCAP : ''}<div class="gvw tall"><canvas class="gv"></canvas></div><div class="ct-st big" id="tst">Brnkni svítící strunu</div><div class="row"><button class="btn" data-a="hear">${ico('ear')} Jak to má znít</button><button class="btn" data-a="skip">Nejde to – přeskočit</button></div>`;
+      const seq = st.seq;
+      el.innerHTML = head + `${st.id === 'note' ? viewCap() : ''}<div class="gvw tall"><canvas class="gv"></canvas></div><div class="ct-st big" id="tst">Brnkni svítící strunu</div><div class="row"><button class="btn" data-a="hear">${ico('ear')} Jak to má znít</button><button class="btn" data-a="skip">Nejde to – přeskočit</button></div>`;
       const gv = new GV($('.gv', el), { pick: false }); let k = 0, cnt = 0, wrong = 0; const out = [], log = [], t0 = rel(); let ts = AE.now();
       const set = () => {
-        if (k >= seq.length) { gv.notes = null; gv.marks = Array(6).fill(null); $('#tst', el).innerHTML = '<b>Výborně!</b> Dej Další.'; $('#tst', el).className = 'ct-st ok big'; AE.chime(); return; }
-        const [s, f] = seq[k]; gv.notes = [{ s, f, fi: f ? 3 : 0, st: 'target' }]; gv.marks = Array(6).fill(null); gv.marks[s] = 'cur'; ts = AE.now();
-        $('#tst', el).textContent = f ? `Prsteníček na 3. políčko nejtenčí struny – a brnkni ji` : `Brnkni ${6 - s}. strunu (${WHERE[s]})`; $('#tst', el).className = 'ct-st big';
+        if (k >= seq.length) { gv.notes = null; gv.marks = Array(T.N).fill(null); $('#tst', el).innerHTML = '<b>Výborně!</b> Dej Další.'; $('#tst', el).className = 'ct-st ok big'; AE.chime(); return; }
+        const [s, f] = seq[k]; gv.notes = [{ s, f, fi: f ? 3 : 0, st: 'target' }]; gv.marks = Array(T.N).fill(null); gv.marks[s] = 'cur'; ts = AE.now();
+        $('#tst', el).textContent = f ? `Prsteníček na ${f}. políčko struny ${strName(s)} (${T.inst.where[s]}) – a brnkni ji` : `Brnkni ${T.N - s}. strunu (${T.inst.where[s]})`; $('#tst', el).className = 'ct-st big';
       };
       el.addEventListener('click', async e => { const a = e.target.closest('[data-a]'); if (!a || k >= seq.length) return; const [s, f] = seq[k];
         if (a.dataset.a === 'hear') { await AE.ensure(); AE.pluck(T.OPEN[s] + f, AE.now() + 0.02, 0.6); gv.excite(s, 1); }
-        if (a.dataset.a === 'skip') { out.push({ s: 6 - s, f, skipped: true, after: +(AE.now() - ts).toFixed(1) }); k++; set(); } });
+        if (a.dataset.a === 'skip') { out.push({ s: T.N - s, f, skipped: true, after: +(AE.now() - ts).toFixed(1) }); k++; set(); } });
       set();
       return {
         frame: t => {
           gv.draw(t); if (k >= seq.length) return;
           const p = AE.st.pitch, [s, f] = seq[k], target = T.OPEN[s] + f; if (AE.st.active) log.push(row());
-          if (p && p.conf > 0.75) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: 6 - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
+          if (p && p.conf > 0.75) { let d = p.midi - target; if (Math.abs(d - 12) < 0.5) d -= 12; if (Math.abs(d) < (f ? 0.5 : 1.4)) { cnt++; wrong = 0; if (cnt > 3) { out.push({ s: T.N - s, f, midi: +p.midi.toFixed(2), cents: Math.round(d * 100), after: +(AE.now() - ts).toFixed(1) }); gv.excite(s, 1); k++; cnt = 0; set(); } } else { wrong++; cnt = 0; if (wrong > 12) $('#tst', el).innerHTML = noteHint(p.midi, s, f); } }
         },
         destroy: () => { gv.destroy(); res[st.id] = { t0, t1: rel(), got: out, log: log.slice(-500) }; },
       };
     }
-    if (st.id === 'emi' || st.id === 'ami' || st.id === 'free') {
+    if (st.chord || st.id === 'free') {
       const ch = st.chord;
-      el.innerHTML = head + `<div class="gvw tall"><canvas class="gv"></canvas></div>${ch ? VIEWCAP : ''}<div class="row"><button class="btn pri lg" data-a="rec">${ico('mic')} Nahrát</button>${ch ? `<button class="btn" data-a="hear">${ico('ear')} Jak to má znít</button>` : ''}</div><div class="ct-st big" id="tst">${ch ? 'Nejdřív polož prsty podle obrázku, pak Nahrát.' : 'Ruku pryč ze strun, pak Nahrát.'}</div>`;
-      const gv = new GV($('.gv', el), { pick: false }); gv.listen = true; gv.setChord(ch || 'Emi'); if (!ch) { gv.v = { fr: [0, 0, 0, 0, 0, 0], fi: [0, 0, 0, 0, 0, 0], root: 4 }; }
+      el.innerHTML = head + `<div class="gvw tall"><canvas class="gv"></canvas></div>${ch ? viewCap() : ''}<div class="row"><button class="btn pri lg" data-a="rec">${ico('mic')} Nahrát</button>${ch ? `<button class="btn" data-a="hear">${ico('ear')} Jak to má znít</button>` : ''}</div><div class="ct-st big" id="tst">${ch ? 'Nejdřív polož prsty podle obrázku, pak Nahrát.' : 'Ruku pryč ze strun, pak Nahrát.'}</div>`;
+      const gv = new GV($('.gv', el), { pick: false }); gv.listen = true; gv.setChord(ch || demoChord()); if (!ch) { gv.v = { fr: Array(T.N).fill(0), fi: Array(T.N).fill(0), root: T.OPEN[0] % 12 }; }
       let capturing = false, log = [], t0 = 0;
       el.addEventListener('click', async e => {
         const a = e.target.closest('[data-a]'); if (!a) return;
@@ -865,12 +876,12 @@ function viewTest(main) {
           a.disabled = false; a.innerHTML = `${ico('mic')} Nahrát znovu`;
         }
       });
-      return { frame: t => { gv.draw(t); if (capturing) log.push(row(ch || 'Emi')); }, destroy: () => gv.destroy() };
+      return { frame: t => { gv.draw(t); if (capturing) log.push(row(ch || demoChord())); }, destroy: () => gv.destroy() };
     }
     if (st.id === 'rhy') {
       el.innerHTML = head + `<div class="gvw tall"><canvas class="gv"></canvas></div>${laneHTML(PAT.down4)}<div class="row"><button class="btn pri lg" data-a="rec">${ico('mic')} Nahrát</button></div><div class="ct-st big" id="tst">Dej Nahrát a brnkej s cvaknutím.</div>`;
-      const seq = new Seq({ bpm: 70, pat: PAT.down4, bars: [['Emi']], loop: true, gtr: false, click: true });
-      const gv = new GV($('.gv', el)); gv.seq = seq; gv.setChord('Emi'); gv.listen = true; const lane = new Lane($('.lane', el), seq);
+      const rc = T.N === 4 ? 'C' : 'Emi', seq = new Seq({ bpm: 70, pat: PAT.down4, bars: [[rc]], loop: true, gtr: false, click: true });
+      const gv = new GV($('.gv', el)); gv.seq = seq; gv.setChord(rc); gv.listen = true; const lane = new Lane($('.lane', el), seq);
       let capturing = false, offs = [], ons = [], lastOn = AE.st.onsetN, t0 = 0, log = [];
       el.addEventListener('click', async e => {
         const a = e.target.closest('[data-a="rec"]'); if (!a || capturing) return;
@@ -894,15 +905,15 @@ function viewTest(main) {
       el.innerHTML = `<div class="sh"><h3>Hotovo – díky!</h3></div><div class="tins"><p>Teď mi pošli výsledky. <b>Ulož si soubory</b> (nahrávku a záznam) a v chatu s Claude je přilož přes <b>+ → Soubor</b>. Napiš k tomu klidně, co ti přišlo divné.</p></div><div id="tout"><p class="hint">Chystám soubory…</p></div>`;
       (async () => {
         closeRec(); const blobs = (await Promise.all(segP)).filter(b => b && b.size);
-        const rep = { app: 'Brnk', kind: 'test', build: BUILD, when: new Date().toISOString(), ua: navigator.userAgent, sr: AE.ctx && AE.ctx.sampleRate, set: { sens: S.set.sens, lat: S.set.lat, gate: AE.P.gate, thr: THR(), tun: S.set.tun || 'std', head: S.set.head || null }, steps: res };
-        const txt = JSON.stringify(rep), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'), nm = 'brnk-test-' + stamp;
+        const rep = { app: 'Brnk', kind: 'test', build: BUILD, when: new Date().toISOString(), ua: navigator.userAgent, sr: AE.ctx && AE.ctx.sampleRate, set: { sens: S.set.sens, lat: S.set.lat, gate: AE.P.gate, thr: THR(), tun: S.set.tun || 'std', head: S.set.head || null, inst: T.inst.id }, steps: res };
+        const txt = JSON.stringify(rep), stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'), nm = 'brnk-test-' + (T.N === 4 ? 'ukulele-' : '') + stamp;
         const files = [new File([txt], nm + '.json', { type: 'application/json' })];
         blobs.forEach((b, i) => files.push(new File([b], nm + (blobs.length > 1 ? '-' + (i + 1) : '') + (/mp4/.test(b.type) ? '.m4a' : '.webm'), { type: b.type })));
         const canShare = navigator.canShare && navigator.canShare({ files });
-        const sum = ['emi', 'ami', 'free'].filter(k => res[k]).map(k => `${k === 'free' ? 'Bez prstů' : cn(res[k].target)}: ${res[k].judged ? Math.round(res[k].ok / res[k].judged * 100) + ' % čistě' : 'nic neslyšel'}`).join(' · ');
+        const sum = STEPS.filter(x => x.chord || x.id === 'free').map(x => x.id).filter(k => res[k]).map(k => `${k === 'free' ? 'Bez prstů' : cn(res[k].target)}: ${res[k].judged ? Math.round(res[k].ok / res[k].judged * 100) + ' % čistě' : 'nic neslyšel'}`).join(' · ');
         $('#tout', el).innerHTML = `${sum ? `<p class="hint">${esc(sum)}</p>` : ''}<div class="row">${canShare ? '<button class="btn pri lg" id="tsh">Uložit / sdílet soubory</button>' : ''}${files.map((f, i) => `<a class="btn" id="tf${i}" download="${esc(f.name)}">Stáhnout ${f.name.endsWith('.json') ? 'záznam' : 'nahrávku' + (blobs.length > 1 ? ' ' + i : '')}</a>`).join('')}<button class="btn" id="tcp">Kopírovat záznam</button></div><p class="hint">Na iPhonu: „Uložit / sdílet“ → <b>Uložit do souborů</b>. Pak v Claude: <b>+ → Soubor</b> a vybrat všechny.</p>`;
         files.forEach((f, i) => { $('#tf' + i, el).href = URL.createObjectURL(f); });
-        if (canShare) $('#tsh', el).onclick = () => navigator.share({ files, title: 'Brnk – test s kytarou' }).catch(() => {});
+        if (canShare) $('#tsh', el).onclick = () => navigator.share({ files, title: `Brnk – test s ${T.inst.s}` }).catch(() => {});
         $('#tcp', el).onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Záznam zkopírován')).catch(() => toast('Kopírování se nepovedlo'));
         S.testDone = Date.now(); save();
       })();
@@ -940,7 +951,7 @@ function micHelp() {
 }
 async function diagnostics() {
   const pool = ['G','C','D','Emi','Ami','E','A','Dmi','F','E7','A7','D7','G7','H7','D6/9'];
-  openSheet(`<h2>Diagnostika poslechu</h2><p class="hint">Nahraje 8 sekund toho, co slyší mikrofon, a zapíše, co appka poznala. Oba soubory mi pak pošli do chatu – podle nich doladím rozpoznávání pro tvou kytaru a místnost.</p>
+  openSheet(`<h2>Diagnostika poslechu</h2><p class="hint">Nahraje 8 sekund toho, co slyší mikrofon, a zapíše, co appka poznala. Oba soubory mi pak pošli do chatu – podle nich doladím rozpoznávání pro tvůj nástroj a místnost.</p>
   <div class="row"><span class="lbl">Co zahraješ:</span><select class="inp sel" id="dg-t">${pool.map(c => `<option value="${esc(c)}">Akord ${esc(cn(c))}</option>`).join('')}<option value="_str">Prázdné struny 6 → 1</option><option value="_rhy">Údery dolů na metronom</option></select></div>
   <div class="dgm"><span>Hlasitost <i class="vu"><b id="dg-l"></b></i></span><span>Tón <b id="dg-p">–</b></span><span>Akord <b id="dg-c">–</b></span><span>Údery <b id="dg-o">0</b></span></div>
   <div class="row"><button class="btn pri" id="dg-go">${ico('mic')} Nahrát 8 s</button><span class="hint" id="dg-s">Zahraj, až uvidíš odpočet.</span></div><div id="dg-out"></div>`, el => {
@@ -990,18 +1001,21 @@ async function diagnostics() {
 function settings() {
   const s = S.set;
   openSheet(`<h2>Nastavení</h2>
+  <div class="set"><span>Nástroj</span><div class="seg">${Object.values(T.INST).map(x => `<button data-inst="${x.id}" class="${T.inst.id === x.id ? 'on' : ''}">${x.id === 'uke' ? 'Ukulele (sopránové)' : x.n}</button>`).join('')}</div><p class="hint">Každý nástroj má vlastní lekce, akordy a postup – přepnutím o nic nepřijdeš.</p></div>
   <div class="set"><span>Značení akordů</span><div class="seg"><button data-k="nota" data-v="cz" class="${s.nota === 'cz' ? 'on' : ''}">České (H, Ami)</button><button data-k="nota" data-v="in" class="${s.nota === 'in' ? 'on' : ''}">Mezinárodní (B, Am)</button></div></div>
   <div class="set"><span>Ruka</span><div class="seg"><button data-k="lefty" data-v="0" class="${!s.lefty ? 'on' : ''}">Pravák</button><button data-k="lefty" data-v="1" class="${s.lefty ? 'on' : ''}">Levák</button></div></div>
-  <div class="set"><span>Citlivost mikrofonu</span><div class="seg"><button data-k="sens" data-v="0" class="${s.sens === 0 ? 'on' : ''}">Nižší (hlučno)</button><button data-k="sens" data-v="1" class="${s.sens === 1 ? 'on' : ''}">Normální</button><button data-k="sens" data-v="2" class="${s.sens === 2 ? 'on' : ''}">Vyšší (tichá kytara)</button></div><p class="hint">Appka si sama měří ticho v místnosti a poslouchá těsně nad ním. Vyšší citlivost pomůže, když neslyší tiché brnknutí. Nejvíc pomůže telefon blíž ke kytaře, spodní hranou k otvoru.</p></div>
+  <div class="set"><span>Citlivost mikrofonu</span><div class="seg"><button data-k="sens" data-v="0" class="${s.sens === 0 ? 'on' : ''}">Nižší (hlučno)</button><button data-k="sens" data-v="1" class="${s.sens === 1 ? 'on' : ''}">Normální</button><button data-k="sens" data-v="2" class="${s.sens === 2 ? 'on' : ''}">Vyšší (tichý nástroj)</button></div><p class="hint">Appka si sama měří ticho v místnosti a poslouchá těsně nad ním. Vyšší citlivost pomůže, když neslyší tiché brnknutí. Nejvíc pomůže telefon blíž k nástroji, spodní hranou k ozvučnému otvoru.</p></div>
   <div class="set"><span>Písně doporučovat</span><div class="seg"><button data-k="origin" data-v="mix" class="${s.origin === 'mix' ? 'on' : ''}">Mix</button><button data-k="origin" data-v="cz" class="${s.origin === 'cz' ? 'on' : ''}">Spíš české</button><button data-k="origin" data-v="int" class="${s.origin === 'int' ? 'on' : ''}">Spíš zahraniční</button></div></div>
   <div class="set"><span>Hlasitost</span><input type="range" min="0" max="100" value="${Math.round(s.vol * 100)}" data-r="vol"></div>
   <div class="set"><span>Metronom</span><input type="range" min="0" max="100" value="${Math.round(s.click * 100)}" data-r="click"></div>
   <div class="set"><span>Zpoždění TV (AirPlay): <b id="latv">${s.lat} ms</b></span><div class="row"><button class="btn" id="cal">Kalibrovat</button><button class="btn" id="cal0">Vynulovat</button></div><p class="hint" id="calm">Kalibrace: zapni mikrofon, pak 8× brnkni přesně s kliknutím metronomu.</p></div>
-  <div class="set"><span>Mikrofon a ladění poslechu</span><div class="row"><button class="btn" id="mhelp">Jak povolit mikrofon</button><a class="btn pri" href="#test" data-close>Test s kytarou (průvodce)</a><button class="btn" id="diag">Rychlá diagnostika</button></div><p class="hint">Test tě provede krok po kroku a vytvoří soubor pro Clauda – podle něj doladím rozpoznávání.</p></div>
+  <div class="set"><span>Mikrofon a ladění poslechu</span><div class="row"><button class="btn" id="mhelp">Jak povolit mikrofon</button><a class="btn pri" href="#test" data-close>Test s ${T.inst.s} (průvodce)</a><button class="btn" id="diag">Rychlá diagnostika</button></div><p class="hint">Test tě provede krok po kroku a vytvoří soubor pro Clauda – podle něj doladím rozpoznávání.</p></div>
   <div class="set"><span>Úroveň a akordy</span><div class="row"><button class="btn" id="onb">Změnit, kde začínám</button><button class="btn" id="rst">Smazat postup</button></div></div>
   <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku, otevři Ovládací centrum → Zrcadlení obrazovky → Apple TV / AirPlay televize. Tip: přidej si appku na plochu (Sdílet → Přidat na plochu), zmizí lišta prohlížeče.</p></div>
   <p class="fine">Verze appky: ${BUILD.startsWith('__') ? 'vývojová' : BUILD.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d$/, (m, y, mo, d, h, mi) => `${+d}. ${+mo}. ${y}, ${h}:${mi} UTC`)}</p>`, el => {
     el.addEventListener('click', async e => {
+      const bi = e.target.closest('button[data-inst]');
+      if (bi) { if (bi.dataset.inst !== T.inst.id) { useInst(bi.dataset.inst); closeSheet(); route(); toast(`Nástroj: ${T.inst.n}`); if (!S.onboard) onboard(); } return; }
       const b = e.target.closest('[data-k]');
       if (b) { const k = b.dataset.k; let v = b.dataset.v; if (k === 'lefty') v = v === '1'; if (k === 'sens') v = +v; s[k] = v; save(); applySettings(); $$(`[data-k="${k}"]`, el).forEach(x => x.classList.toggle('on', x === b)); if (k === 'nota' || k === 'lefty') route(); }
       if (e.target.id === 'cal0') { s.lat = 0; save(); applySettings(); $('#latv', el).textContent = '0 ms'; }
@@ -1031,10 +1045,16 @@ async function calibrate(el) {
   }, 16);
 }
 function onboard() {
-  openSheet(`<h2>Vítej v Brnku</h2><p>Kde s kytarou začínáš? Podle toho nastavím lekce a doporučím písničky. Můžeš to kdykoli změnit.</p>
+  openSheet(`<h2>Vítej v Brnku</h2><p>Na co hraješ? Každý nástroj má vlastní lekce, akordy a postup – přepnout můžeš kdykoli v Nastavení.</p>
+  <div class="seg inst-pick">${Object.values(T.INST).map(x => `<button data-inst="${x.id}" class="${T.inst.id === x.id ? 'on' : ''}">${x.id === 'uke' ? 'Ukulele (sopránové)' : x.n}</button>`).join('')}</div>
+  <p>Kde s ${T.inst.s === 'ukulele' ? 'ukulele' : 'kytarou'} začínáš? Podle toho nastavím lekce a doporučím písničky.</p>
   <div class="pres">${PRESETS.map(p => `<button class="pcard" data-p="${p.id}"><b>${esc(p.t)}</b><span>${esc(p.d)}</span></button>`).join('')}</div>
-  <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku a zapni Zrcadlení obrazovky (AirPlay). Appka poslouchá kytaru mikrofonem telefonu.</p></div>`, el => {
-    el.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; const p = PRESETS[+b.dataset.p]; S.lvl = p.lvl; p.known.forEach(k => { if (!knows(k)) S.known.push(k); }); S.onboard = true; save(); closeSheet(); const h = p.lvl > 1 ? '#pisne' : '#lekce-l1'; if (location.hash === h) route(); else location.hash = h; });
+  <div class="set tvh">${ico('tv')}<p><b>Na televizi:</b> otoč telefon na šířku a zapni Zrcadlení obrazovky (AirPlay). Appka poslouchá nástroj mikrofonem telefonu.</p></div>`, el => {
+    el.addEventListener('click', e => {
+      const bi = e.target.closest('button[data-inst]');
+      if (bi) { if (bi.dataset.inst !== T.inst.id) { useInst(bi.dataset.inst); route(); onboard(); } return; }
+      const b = e.target.closest('[data-p]'); if (!b) return; const p = PRESETS[+b.dataset.p]; S.lvl = p.lvl; p.known.forEach(k => { if (!knows(k)) S.known.push(k); }); S.onboard = true; save(); closeSheet(); const h = p.lvl > 1 ? '#pisne' : '#lekce-' + LESSONS[0].id; if (location.hash === h) route(); else location.hash = h;
+    });
   });
 }
 
@@ -1056,7 +1076,8 @@ async function checkUpdate(force) {
 }
 // ====== start ======
 function boot() {
-  window.__brnk = { AE, T, judgeChord, chordSims, shapeHint, S };
+  useInst(S.set.inst || 'guitar', false);
+  window.__brnk = { AE, T, judgeChord, chordSims, shapeHint, S, useInst };
   $('#nav').innerHTML = navHTML(); applySettings();
   $('#micb').onclick = () => setMic(!AE.st.on);
   $('#setb').onclick = settings;
